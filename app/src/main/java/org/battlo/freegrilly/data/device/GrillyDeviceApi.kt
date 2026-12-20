@@ -8,7 +8,7 @@ interface GrillyDeviceApi {
     val capabilities: Set<String>
     /** True only when imported history timestamps are stable across reconnects. */
     val supportsHistoryGapFill: Boolean get() = false
-    val firmwareUpdateSource: FirmwareUpdateSource get() = FirmwareUpdateSource("BattloXX", "Free-Grilly", false)
+    val firmwareUpdateSource: FirmwareUpdateSource get() = FirmwareUpdateSource("BattloXX", "Free-Grilly", true)
     suspend fun info(): DeviceIdentity
     suspend fun status(): GrillState
     suspend fun probes(): List<Probe>

@@ -132,7 +132,7 @@ open class FreeGrillyApiAdapter @Inject constructor(service: GrillyApiService) :
 
 @Singleton
 class GrillyPlusApiAdapter @Inject constructor(service: GrillyApiService) : RetrofitGrillyDeviceApi(service) {
-    override val firmwareUpdateSource = FirmwareUpdateSource("bardesss", "grilly-plus", true)
+    override val firmwareUpdateSource = FirmwareUpdateSource("BattloXX", "Free-Grilly", true)
     override val supportsHistoryGapFill = true
     override suspend fun updateProbe(patch: ProbePatch) {
         service.patchGrillyPlusProbes(listOf(GrillyPlusProbePatch(
