@@ -10,14 +10,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.device.model.Probe
+import org.battlo.freegrilly.domain.ProbeAlarm
+import org.battlo.freegrilly.domain.probeAlarmText
+import org.battlo.freegrilly.domain.probeAlarmTitle
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 
 @Composable
 fun AlarmBanner(
-    probeName: String,
+    probe: Probe?,
+    unit: String,
     onMute: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -39,11 +45,23 @@ fun AlarmBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = "${stringResource(R.string.alarm_ready)}: $probeName",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onError,
-        )
+        val context = LocalContext.current
+        Column(Modifier.weight(1f)) {
+            val reason = probe?.let(ProbeAlarm::reason)
+            Text(
+                text = if (probe == null) stringResource(R.string.alarm_channel_name)
+                    else stringResource(probeAlarmTitle(reason), probe.name),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onError,
+            )
+            probe?.let { context.probeAlarmText(it, reason, unit) }?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onError,
+                )
+            }
+        }
         IconButton(onClick = onMute) {
             Icon(Icons.Default.NotificationsOff, null, tint = MaterialTheme.colorScheme.onError)
         }

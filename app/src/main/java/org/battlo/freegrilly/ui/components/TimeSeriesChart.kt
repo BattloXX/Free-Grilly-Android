@@ -6,13 +6,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import org.battlo.freegrilly.data.history.TempSample
+import org.battlo.freegrilly.domain.temperatureChartScale
+import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -20,7 +20,7 @@ import java.util.Locale
 /**
  * Temperature-over-time line chart with a real (time-proportional) X axis, so a long cook
  * is shown to scale instead of squeezing every sample into equal slots. Draws the optional
- * target as a dashed line and labels the time span below.
+ * alarm limits as dashed lines and labels the time span below.
  */
 @Composable
 fun TimeSeriesChart(
@@ -29,7 +29,11 @@ fun TimeSeriesChart(
     color: Color,
     modifier: Modifier = Modifier,
     strokeWidth: Float = 3f,
+    minimumTemp: Float? = null,
 ) {
+    val rangeColor = LocalGrillyColors.current.successGreen
+    val target = targetTemp?.takeIf { it > 0f }
+    val minimum = minimumTemp?.takeIf { it > 0f && target != null }
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().weight(1f)) {
@@ -38,31 +42,21 @@ fun TimeSeriesChart(
             val t1 = data.last().tsMs
             val span = (t1 - t0).coerceAtLeast(1L).toFloat()
 
-            val minV = data.minOf { it.value }
-            val maxBase = data.maxOf { it.value }
-            val maxV = maxOf(maxBase, (targetTemp ?: maxBase) + 1f)
-            val range = maxOf(maxV - minV, 1f)
+            val scale = temperatureChartScale(data.minOf { it.value }, data.maxOf { it.value }, target, minimum)
+            val range = scale.endInclusive - scale.start
 
             fun xOf(ts: Long): Float = (ts - t0).toFloat() / span * size.width
-            fun yOf(v: Float): Float = size.height - ((v - minV) / range) * size.height
+            fun yOf(v: Float): Float = size.height - ((v - scale.start) / range) * size.height
 
+            if (minimum != null && target != null) {
+                drawAlarmRange(yOf(minimum), yOf(target), rangeColor)
+            }
             val path = Path()
             path.moveTo(xOf(data[0].tsMs), yOf(data[0].value))
             for (i in 1 until data.size) path.lineTo(xOf(data[i].tsMs), yOf(data[i].value))
             drawPath(path, color, style = Stroke(strokeWidth))
 
-            if (targetTemp != null) {
-                val ty = yOf(targetTemp)
-                if (ty in 0f..size.height) {
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.3f),
-                        start = Offset(0f, ty),
-                        end = Offset(size.width, ty),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 4f)),
-                        strokeWidth = 1f,
-                    )
-                }
-            }
+            if (target != null && minimum == null) drawAlarmLimit(yOf(target))
         }
 
         if (data.size >= 2) {

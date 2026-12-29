@@ -57,7 +57,7 @@ private fun GrillStatusResponse.state(identity: DeviceIdentity) = GrillState(
 private fun ProbeStatus.probe() = Probe(
     id = resolvedId, name = name, connected = connected, temperatureC = temperature,
     targetTemperatureC = targetTemperature, minimumTemperatureC = minimumTemperature,
-    alarm = alarm, etaSeconds = etaSeconds.takeIf { it >= 0 },
+    alarm = alarm, etaSeconds = etaSeconds.takeIf { it >= 0 }, lidOpen = lidOpen,
 )
 
 private fun ProbeConfig.probe() = Probe(

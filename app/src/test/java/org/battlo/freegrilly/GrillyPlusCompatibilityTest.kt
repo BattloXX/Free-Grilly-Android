@@ -50,7 +50,7 @@ class GrillyPlusCompatibilityTest {
         assertFalse(capabilities.hasFlag(Capabilities.EVENTS))
 
         val grill = json.decodeFromString<GrillStatusResponse>(fixture("grilly-plus-grill-cook-session.json"))
-        val adapter = GrillyPlusApiAdapter(object : GrillyApiService by FakeGrillyApi() {
+        val adapter = GrillyPlusApiAdapter(object : GrillyApiService by FakeGrillyApi({ "Innenraum" }) {
             override suspend fun getGrillStatus() = grill
         })
         val status = adapter.status()

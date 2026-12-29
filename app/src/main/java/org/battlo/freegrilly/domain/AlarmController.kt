@@ -86,14 +86,11 @@ class AlarmController @Inject constructor(
             context, notificationId, muteIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val targetC = probe.targetTemperatureC ?: probe.temperatureC ?: return
-        val displayTemperature = TempUtils.displayTemp(targetC, unit).roundToInt()
+        val reason = ProbeAlarm.reason(probe)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_thermometer)
-            .setContentTitle(context.getString(R.string.alarm_notification_title, probe.name))
-            .setContentText(context.getString(
-                R.string.alarm_notification_text, probe.name, displayTemperature, TempUtils.unitSymbol(unit),
-            ))
+            .setContentTitle(context.getString(probeAlarmTitle(reason), probe.name))
+            .setContentText(context.probeAlarmText(probe, reason, unit))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi)
             .addAction(R.drawable.ic_thermometer, context.getString(R.string.alarm_action_mute), mutePi)
@@ -133,4 +130,26 @@ class AlarmController @Inject constructor(
             .setOngoing(true)
             .build()
     }
+}
+
+internal fun probeAlarmTitle(reason: AlarmReason?): Int = when (reason) {
+    AlarmReason.READY -> R.string.alarm_notification_title
+    AlarmReason.TOO_COLD -> R.string.alarm_notification_too_cold
+    AlarmReason.TOO_HOT -> R.string.alarm_notification_too_hot
+    AlarmReason.OUTSIDE_RANGE -> R.string.alarm_notification_outside_range
+    null -> R.string.alarm_notification_generic
+}
+
+internal fun Context.probeAlarmText(probe: Probe, reason: AlarmReason?, unit: String): String? {
+    if (reason == null) return null
+    fun degrees(celsius: Float) = TempUtils.displayTemp(celsius, unit).roundToInt()
+    val symbol = TempUtils.unitSymbol(unit)
+    val target = degrees(probe.resolvedTargetTemperature)
+    if (reason == AlarmReason.READY) {
+        return getString(R.string.alarm_notification_text, probe.name, target, symbol)
+    }
+    val minimum = degrees(probe.resolvedMinimumTemperature)
+    return probe.temperatureC?.let { current ->
+        getString(R.string.alarm_notification_range_text, degrees(current), symbol, minimum, target)
+    } ?: getString(R.string.alarm_notification_range_only, minimum, target, symbol)
 }
