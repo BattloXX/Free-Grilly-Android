@@ -132,6 +132,13 @@ class WidgetContentTest {
         assertEquals(0L, throttle.waitMillis(nextMinute, 30_000))
     }
 
+    @Test
+    fun firstReadingReplacesAnEmptyWidgetWithoutDelay() {
+        val throttle = WidgetUpdateThrottle()
+        throttle.record(widgetContent(cache.copy(lastReading = null), null, 0, elapsedMs), 0)
+        assertEquals(0L, throttle.waitMillis(widgetContent(cache, reading(), 0, elapsedMs), 100))
+    }
+
     private fun reading(
         probes: List<Probe> = listOf(probe),
         unit: String = "celcius",

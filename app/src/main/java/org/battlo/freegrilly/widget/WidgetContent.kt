@@ -133,7 +133,8 @@ internal class WidgetUpdateThrottle {
 
     fun waitMillis(content: WidgetContent, nowMs: Long): Long? = when {
         content == lastContent -> null
-        lastContent == null -> 0L
+        // A new widget starts without a reading and should not wait to show the first one.
+        lastContent == null || lastContent?.status == WidgetStatus.NO_CONNECTION -> 0L
         else -> (WIDGET_UPDATE_MS - (nowMs - lastUpdateMs)).coerceAtLeast(0)
     }
 
