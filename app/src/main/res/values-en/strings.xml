@@ -35,11 +35,16 @@
     <string name="retry">Retry</string>
     <string name="reconnect">Reconnect</string>
     <string name="add_device">Add device</string>
-    <string name="alarm_ready">Ready</string>
     <string name="alarm_channel_name">Grill alarm</string>
-    <string name="alarm_channel_description">Notifies you when a probe reaches its target temperature</string>
+    <string name="alarm_channel_description">Notifies you when a probe reaches its target temperature or leaves its temperature range</string>
     <string name="alarm_notification_title">%1$s ready</string>
     <string name="alarm_notification_text">%1$s reached %2$d °%3$s</string>
+    <string name="alarm_notification_too_cold">%1$s too cold</string>
+    <string name="alarm_notification_too_hot">%1$s too hot</string>
+    <string name="alarm_notification_outside_range">%1$s outside the range</string>
+    <string name="alarm_notification_generic">%1$s alarm</string>
+    <string name="alarm_notification_range_text">Current %1$d °%2$s, range %3$d–%4$d °%2$s</string>
+    <string name="alarm_notification_range_only">Range %1$d–%2$d °%3$s</string>
     <string name="alarm_action_mute">Mute</string>
     <string name="alarm_action_open">Open</string>
     <string name="foreground_notification_title">Free-Grilly is running</string>
@@ -47,11 +52,23 @@
 
     <!-- ProbeDetail -->
     <string name="temperature_history">Temperature history</string>
-    <string name="edit_target">Edit target</string>
+    <string name="edit_alarm">Edit alarm</string>
+    <string name="alarm_mode_off">Off</string>
+    <string name="alarm_mode_target">Target</string>
+    <string name="alarm_mode_range">Range</string>
+    <string name="alarm_in_range">In range</string>
+    <string name="alarm_too_cold">Too cold</string>
+    <string name="alarm_too_hot">Too hot</string>
+    <string name="alarm_lid_open">Lid open</string>
     <string name="assign_food">Assign food</string>
     <string name="rename_probe">Rename probe</string>
     <string name="probe_name">Probe name</string>
     <string name="target_temperature_label">Target temperature (°C)</string>
+    <string name="minimum_temperature_label">Minimum (°C)</string>
+    <string name="maximum_temperature_label">Maximum (°C)</string>
+    <string name="alarm_target_invalid">Enter a target temperature between 1 and 300 °C.</string>
+    <string name="alarm_range_invalid">Enter two temperatures between 1 and 300 °C. The minimum must be lower than the maximum.</string>
+    <string name="demo_range_probe_name">Cooking chamber</string>
     <string name="save">Save</string>
     <string name="clear_history">Clear history</string>
     <string name="probe_calibration">Probe calibration</string>

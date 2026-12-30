@@ -1,7 +1,10 @@
 package org.battlo.freegrilly.data.api.models
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ProbeConfig(
     val id: Int = 0,
@@ -9,7 +12,9 @@ data class ProbeConfig(
     val name: String = "",
     val type: String = "meat",
     @SerialName("probe_type") val probeType: String = "",
+    @EncodeDefault
     @SerialName("target_temperature") val targetTemperature: Float = 0f,
+    @EncodeDefault
     @SerialName("minimum_temperature") val minimumTemperature: Float = 0f,
     val beep: Boolean = true,
     // Thermistor calibration — round-tripped so a partial edit (target/name) does not reset

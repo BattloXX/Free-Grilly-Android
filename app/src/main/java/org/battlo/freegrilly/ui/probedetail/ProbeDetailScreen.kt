@@ -18,9 +18,13 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.device.model.Probe
+import org.battlo.freegrilly.domain.AlarmMode
 import org.battlo.freegrilly.domain.EtaFormatter
+import org.battlo.freegrilly.domain.ProbeAlarm
 import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.ui.components.CompactHeader
+import org.battlo.freegrilly.ui.components.ProbeRangeState
 import org.battlo.freegrilly.ui.components.TimeSeriesChart
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import kotlin.math.roundToInt
@@ -39,7 +43,7 @@ fun ProbeDetailScreen(
     val supportsClearHistory by viewModel.supportsClearHistory.collectAsStateWithLifecycle()
     val supportsCalibration by viewModel.supportsCalibration.collectAsStateWithLifecycle()
     val colors = LocalGrillyColors.current
-    var showTargetDialog by remember { mutableStateOf(false) }
+    var alarmDraftProbe by remember { mutableStateOf<Probe?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
@@ -68,6 +72,7 @@ fun ProbeDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             probe?.let { p ->
+                val mode = ProbeAlarm.mode(p)
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(
                         Modifier.padding(24.dp).fillMaxWidth(),
@@ -79,12 +84,17 @@ fun ProbeDetailScreen(
                             fontWeight = FontWeight.Bold,
                             color = if (p.alarm) colors.criticalRed else colors.emberOrange,
                         )
-                        Text(
-                            "→ ${TempUtils.format(p.resolvedTargetTemperature, unit, 0)}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if ((p.etaSeconds ?: -1) >= 0) {
+                        ProbeAlarm.label(p, unit)?.let { label ->
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (mode == AlarmMode.RANGE) {
+                            ProbeRangeState(p, MaterialTheme.typography.bodyLarge)
+                        }
+                        if (mode == AlarmMode.TARGET && (p.etaSeconds ?: -1) >= 0) {
                             Text(
                                 EtaFormatter.format(requireNotNull(p.etaSeconds)),
                                 style = MaterialTheme.typography.titleMedium,
@@ -112,7 +122,8 @@ fun ProbeDetailScreen(
                             Spacer(Modifier.height(8.dp))
                             TimeSeriesChart(
                                 data = samples,
-                                targetTemp = p.resolvedTargetTemperature.takeIf { it > 0f },
+                                targetTemp = p.targetTemperatureC,
+                                minimumTemp = p.minimumTemperatureC,
                                 color = if (p.alarm) colors.criticalRed else colors.emberOrange,
                                 modifier = Modifier.fillMaxWidth().height(180.dp),
                                 strokeWidth = 2f,
@@ -122,10 +133,10 @@ fun ProbeDetailScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { showTargetDialog = true }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { alarmDraftProbe = p }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Edit, null)
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.edit_target))
+                        Text(stringResource(R.string.edit_alarm))
                     }
                     Button(onClick = { onOpenLibrary(probeId) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.MenuBook, null)
@@ -152,28 +163,13 @@ fun ProbeDetailScreen(
         }
     }
 
-    if (showTargetDialog) {
-        var targetInput by remember { mutableStateOf(probe?.resolvedTargetTemperature?.toInt()?.toString() ?: "") }
-        AlertDialog(
-            onDismissRequest = { showTargetDialog = false },
-            title = { Text(stringResource(R.string.edit_target)) },
-            text = {
-                OutlinedTextField(
-                    value = targetInput,
-                    onValueChange = { if (it.all { c -> c.isDigit() }) targetInput = it },
-                    label = { Text(stringResource(R.string.target_temperature_label)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    targetInput.toFloatOrNull()?.let { viewModel.setTarget(it) }
-                    showTargetDialog = false
-                }) { Text(stringResource(R.string.save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTargetDialog = false }) { Text(stringResource(R.string.cancel)) }
+    alarmDraftProbe?.let { draft ->
+        ProbeAlarmDialog(
+            probe = draft,
+            onDismiss = { alarmDraftProbe = null },
+            onSave = { targetC, minimumC ->
+                viewModel.setAlarm(targetC, minimumC)
+                alarmDraftProbe = null
             },
         )
     }
@@ -206,6 +202,104 @@ fun ProbeDetailScreen(
         )
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProbeAlarmDialog(
+    probe: Probe,
+    onDismiss: () -> Unit,
+    onSave: (targetC: Float, minimumC: Float) -> Unit,
+) {
+    val initialMode = ProbeAlarm.mode(probe)
+    var mode by remember { mutableStateOf(if (initialMode == AlarmMode.OFF) AlarmMode.TARGET else initialMode) }
+    var targetInput by remember {
+        mutableStateOf(if (initialMode == AlarmMode.OFF) "" else probe.resolvedTargetTemperature.alarmInput())
+    }
+    var minimumInput by remember {
+        mutableStateOf(if (initialMode == AlarmMode.RANGE) probe.resolvedMinimumTemperature.alarmInput() else "")
+    }
+    val targetC = targetInput.replace(',', '.').toFloatOrNull()
+    val minimumC = minimumInput.replace(',', '.').toFloatOrNull()
+    val valid = ProbeAlarm.isValid(mode, targetC, minimumC)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_alarm)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AlarmMode.entries.forEach { option ->
+                        val label = when (option) {
+                            AlarmMode.OFF -> R.string.alarm_mode_off
+                            AlarmMode.TARGET -> R.string.alarm_mode_target
+                            AlarmMode.RANGE -> R.string.alarm_mode_range
+                        }
+                        FilterChip(
+                            selected = mode == option,
+                            onClick = {
+                                if (option == AlarmMode.RANGE && minimumInput.isBlank()) {
+                                    val suggestionTarget = targetC?.takeIf { it.isFinite() } ?: 0f
+                                    minimumInput = ProbeAlarm.suggestedMinimum(suggestionTarget).alarmInput()
+                                }
+                                mode = option
+                            },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+                if (mode == AlarmMode.RANGE) {
+                    OutlinedTextField(
+                        value = minimumInput,
+                        onValueChange = { minimumInput = it },
+                        label = { Text(stringResource(R.string.minimum_temperature_label)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+                if (mode != AlarmMode.OFF) {
+                    val label = if (mode == AlarmMode.RANGE) R.string.maximum_temperature_label
+                        else R.string.target_temperature_label
+                    OutlinedTextField(
+                        value = targetInput,
+                        onValueChange = { targetInput = it },
+                        label = { Text(stringResource(label)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                    if (!valid) {
+                        val error = if (mode == AlarmMode.RANGE) R.string.alarm_range_invalid
+                            else R.string.alarm_target_invalid
+                        Text(
+                            stringResource(error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when (mode) {
+                        AlarmMode.OFF -> onSave(0f, 0f)
+                        AlarmMode.TARGET -> onSave(requireNotNull(targetC), 0f)
+                        AlarmMode.RANGE -> onSave(requireNotNull(targetC), requireNotNull(minimumC))
+                    }
+                },
+                enabled = valid,
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+private fun Float.alarmInput(): String = toString().removeSuffix(".0")
 
 @Composable
 private fun CalibrationCard(

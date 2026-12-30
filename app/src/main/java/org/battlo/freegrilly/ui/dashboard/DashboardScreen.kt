@@ -77,7 +77,8 @@ fun DashboardScreen(
                 if (status?.alarmActive == true) {
                     val alarmProbe = status.probes.firstOrNull { it.alarm }
                     AlarmBanner(
-                        probeName = alarmProbe?.name ?: "Sonde",
+                        probe = alarmProbe,
+                        unit = unit,
                         onMute = { viewModel.muteAlarm() },
                     )
                 }

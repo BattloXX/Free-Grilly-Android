@@ -47,13 +47,12 @@ class MeatLibraryViewModel @Inject constructor(
     fun setCategory(cat: String?) { _selectedCategory.value = cat }
 
     /**
-     * Assign a food to a probe: name the probe after the food and set its target/minimum.
-     * Read-modify-write so the probe's type and thermistor calibration are preserved (assigning
-     * a food describes what's cooking, not which physical probe is plugged in).
+     * Names the probe after the food and sets a target alarm with a zero minimum.
+     * The doneness minimum is a serving suggestion. Probe type and calibration are preserved.
      */
-    fun assignToProbe(probeId: Int, food: FoodItem, targetC: Int, minC: Int? = null) {
+    fun assignToProbe(probeId: Int, food: FoodItem, targetC: Int) {
         viewModelScope.launch {
-            grillyRepository.patchProbe(ProbePatch(probeId, food.nameDe, targetC.toFloat(), (minC ?: 0).toFloat()))
+            grillyRepository.patchProbe(ProbePatch(probeId, food.nameDe, targetC.toFloat(), 0f))
         }
     }
 }

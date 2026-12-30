@@ -10,7 +10,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.battlo.freegrilly.data.device.model.Probe
+import org.battlo.freegrilly.domain.AlarmMode
 import org.battlo.freegrilly.domain.EtaFormatter
+import org.battlo.freegrilly.domain.ProbeAlarm
 import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 
@@ -23,6 +25,7 @@ fun ProbeCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalGrillyColors.current
+    val mode = ProbeAlarm.mode(probe)
     val borderColor = when {
         probe.alarm -> colors.criticalRed
         probe.connected -> colors.emberOrange
@@ -72,12 +75,17 @@ fun ProbeCard(
                     )
                     Spacer(Modifier.width(8.dp))
                     Column {
-                        Text(
-                            "→ ${TempUtils.format(probe.resolvedTargetTemperature, unit, 0)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if ((probe.etaSeconds ?: -1) >= 0) {
+                        ProbeAlarm.label(probe, unit)?.let { label ->
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (mode == AlarmMode.RANGE) {
+                            ProbeRangeState(probe, MaterialTheme.typography.bodySmall)
+                        }
+                        if (mode == AlarmMode.TARGET && (probe.etaSeconds ?: -1) >= 0) {
                             Text(
                                 EtaFormatter.format(requireNotNull(probe.etaSeconds)),
                                 style = MaterialTheme.typography.bodySmall,
@@ -90,7 +98,8 @@ fun ProbeCard(
                     Spacer(Modifier.height(8.dp))
                     Sparkline(
                         data = historyData,
-                        targetTemp = probe.resolvedTargetTemperature,
+                        targetTemp = probe.targetTemperatureC,
+                        minimumTemp = probe.minimumTemperatureC,
                         color = if (probe.alarm) colors.criticalRed else colors.emberOrange,
                         modifier = Modifier.fillMaxWidth().height(36.dp),
                     )

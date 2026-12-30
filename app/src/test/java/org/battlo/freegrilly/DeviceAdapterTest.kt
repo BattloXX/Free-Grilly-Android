@@ -11,10 +11,25 @@ import org.junit.Test
 
 class DeviceAdapterTest {
     @Test fun `demo adapter maps legacy dto into neutral state`() = runBlocking {
-        val state = DemoGrillyDeviceApi(FakeGrillyApi()).status()
+        val state = DemoGrillyDeviceApi(FakeGrillyApi { "Innenraum" }).status()
         assertEquals("Demo Griller", state.name)
         assertEquals(1, state.probes.first().id)
         assertTrue(state.probes.first().connected)
+    }
+
+    @Test fun `demo range matches the probe configuration`() = runBlocking {
+        val api = DemoGrillyDeviceApi(FakeGrillyApi { "Innenraum" })
+        val probe = api.status().probes.first { it.id == 2 }
+        val config = api.probes().first { it.id == 2 }
+        assertEquals("Innenraum", probe.name)
+        assertEquals(probe.name, config.name)
+        assertEquals(100f, probe.resolvedMinimumTemperature, 0f)
+        assertEquals(130f, probe.resolvedTargetTemperature, 0f)
+        assertEquals(probe.minimumTemperatureC, config.minimumTemperatureC)
+        assertEquals(probe.targetTemperatureC, config.targetTemperatureC)
+        assertTrue(probe.resolvedTemperature in 100f..130f)
+        assertTrue(!probe.alarm)
+        assertNull(probe.etaSeconds)
     }
 
     @Test fun `plus fixture keeps nullable temperature`() {

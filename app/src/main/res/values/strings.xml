@@ -35,11 +35,16 @@
     <string name="retry">Erneut versuchen</string>
     <string name="reconnect">Erneut verbinden</string>
     <string name="add_device">Gerät hinzufügen</string>
-    <string name="alarm_ready">Fertig</string>
     <string name="alarm_channel_name">Grill-Alarm</string>
-    <string name="alarm_channel_description">Benachrichtigung wenn eine Sonde die Zieltemperatur erreicht</string>
+    <string name="alarm_channel_description">Benachrichtigung, wenn eine Sonde die Zieltemperatur erreicht oder den Temperaturbereich verlässt</string>
     <string name="alarm_notification_title">%1$s fertig</string>
     <string name="alarm_notification_text">%1$s hat %2$d °%3$s erreicht</string>
+    <string name="alarm_notification_too_cold">%1$s zu kalt</string>
+    <string name="alarm_notification_too_hot">%1$s zu heiß</string>
+    <string name="alarm_notification_outside_range">%1$s außerhalb des Bereichs</string>
+    <string name="alarm_notification_generic">%1$s: Alarm</string>
+    <string name="alarm_notification_range_text">Aktuell %1$d °%2$s, Bereich %3$d–%4$d °%2$s</string>
+    <string name="alarm_notification_range_only">Bereich %1$d–%2$d °%3$s</string>
     <string name="alarm_action_mute">Stumm</string>
     <string name="alarm_action_open">Öffnen</string>
     <string name="foreground_notification_title">Free-Grilly läuft</string>
@@ -47,11 +52,23 @@
 
     <!-- ProbeDetail -->
     <string name="temperature_history">Temperaturverlauf</string>
-    <string name="edit_target">Ziel bearbeiten</string>
+    <string name="edit_alarm">Alarm bearbeiten</string>
+    <string name="alarm_mode_off">Aus</string>
+    <string name="alarm_mode_target">Ziel</string>
+    <string name="alarm_mode_range">Bereich</string>
+    <string name="alarm_in_range">Im Bereich</string>
+    <string name="alarm_too_cold">Zu kalt</string>
+    <string name="alarm_too_hot">Zu heiß</string>
+    <string name="alarm_lid_open">Deckel offen</string>
     <string name="assign_food">Grillgut zuweisen</string>
     <string name="rename_probe">Sonde umbenennen</string>
     <string name="probe_name">Sondenname</string>
     <string name="target_temperature_label">Zieltemperatur (°C)</string>
+    <string name="minimum_temperature_label">Minimum (°C)</string>
+    <string name="maximum_temperature_label">Maximum (°C)</string>
+    <string name="alarm_target_invalid">Gib eine Zieltemperatur zwischen 1 und 300 °C ein.</string>
+    <string name="alarm_range_invalid">Gib zwei Temperaturen zwischen 1 und 300 °C ein. Das Minimum muss kleiner als das Maximum sein.</string>
+    <string name="demo_range_probe_name">Innenraum</string>
     <string name="save">Speichern</string>
     <string name="clear_history">Verlauf löschen</string>
     <string name="probe_calibration">Sonden-Kalibrierung</string>

@@ -75,14 +75,10 @@ class ProbeDetailViewModel @Inject constructor(
     fun muteAlarm() = viewModelScope.launch { repository.muteAlarm() }
     fun clearHistory() = viewModelScope.launch { repository.clearHistory(probeId) }
 
-    /**
-     * Change only the target (and optional minimum). Probe type, name and thermistor
-     * calibration are preserved via read-modify-write — setting a target must not flip the
-     * probe to "Custom".
-     */
-    fun setTarget(targetC: Float, minC: Float = 0f) {
+    /** Sets both alarm limits in Celsius and preserves the rest of the probe configuration. */
+    fun setAlarm(targetC: Float, minimumC: Float) {
         viewModelScope.launch {
-            repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minC))
+            repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minimumC))
         }
     }
 

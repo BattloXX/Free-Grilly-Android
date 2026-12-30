@@ -29,6 +29,7 @@ data class Probe(
     val etaSeconds: Int? = null,
     val type: String? = null,
     val calibrationOffsetC: Float? = null,
+    val lidOpen: Boolean = false,
 ) {
     // Compatibility conveniences for the current Compose screens while they consume the neutral model.
     val resolvedId get() = id
