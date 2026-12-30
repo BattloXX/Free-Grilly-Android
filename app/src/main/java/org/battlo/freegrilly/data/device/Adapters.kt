@@ -16,6 +16,7 @@ import okhttp3.RequestBody
 import okio.BufferedSink
 import okio.source
 import org.battlo.freegrilly.data.Capabilities
+import org.battlo.freegrilly.data.KnownDevice
 import org.battlo.freegrilly.data.api.FakeGrillyApi
 import org.battlo.freegrilly.data.api.GrillyApiService
 import org.battlo.freegrilly.data.api.models.CancelTimerRequest
@@ -52,6 +53,12 @@ import org.battlo.freegrilly.domain.validTimerName
 private fun DeviceInfo.identity() = DeviceIdentity(
     uuid = resolvedUuid, name = name, hostname = resolvedHostname,
     firmwareName = firmware, firmwareVersion = resolvedFirmwareVersion,
+    apiVersion = apiVersion, capabilities = Capabilities.normalize(capabilities),
+)
+
+internal fun KnownDevice.identity() = DeviceIdentity(
+    uuid = uuid, name = name, hostname = mdnsHostname,
+    firmwareName = firmwareName, firmwareVersion = firmwareVersion,
     apiVersion = apiVersion, capabilities = Capabilities.normalize(capabilities),
 )
 
@@ -148,10 +155,14 @@ private fun File.firmwareBody(onBytesWritten: (Long) -> Unit): RequestBody {
 }
 
 abstract class RetrofitGrillyDeviceApi(protected val service: GrillyApiService) : GrillyDeviceApi {
-    protected var identity = DeviceIdentity()
+    internal var identity = DeviceIdentity()
+        private set
     override val capabilities: Set<String> get() = identity.capabilities
     // Keep polling and probe edits from seeing mismatched units and targets during a change.
     private val probeConfigMutex = Mutex()
+
+    /** The adapters are shared by all grills, so each connection must bring its own identity. */
+    internal fun adoptIdentity(identity: DeviceIdentity) { this.identity = identity }
 
     internal fun acceptInfo(info: DeviceInfo): DeviceIdentity = info.identity().also { identity = it }
     override suspend fun info(): DeviceIdentity = acceptInfo(service.getInfo())

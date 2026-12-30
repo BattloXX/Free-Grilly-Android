@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeviceHub
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -102,7 +104,8 @@ fun DashboardScreen(
                 }
             }
         }
-        if (features.timers && (status != null || timers.running.isNotEmpty())) {
+        // Running timers belong at the top; without any, the button waits below the probes.
+        if (features.timers && timers.running.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 TimerSection(timers, probes, status != null && offline == null, viewModel::startTimer, viewModel::cancelTimer)
             }
@@ -159,6 +162,11 @@ fun DashboardScreen(
                     clock = clock,
                     onClick = { onProbeClick(probe.id) },
                 )
+            }
+            if (features.timers && timers.running.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    TimerSection(timers, probes, offline == null, viewModel::startTimer, viewModel::cancelTimer)
+                }
             }
             if (free.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -232,7 +240,7 @@ private fun DashboardHeader(status: GrillState, demo: Boolean, onSwitchDevice: (
         Image(
             painterResource(R.drawable.logo_grilly),
             contentDescription = null,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(24.dp).clip(CircleShape),
         )
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {

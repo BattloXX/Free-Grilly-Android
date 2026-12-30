@@ -109,6 +109,7 @@ fun ProbeCard(
                     progress = { progress },
                     color = temperatureColor,
                     trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    drawStopIndicator = {},
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

@@ -132,7 +132,7 @@ class DeviceConnector @Inject constructor(
             require(info.resolvedUuid == device.uuid)
             val updated = enrich(device.copy(ip = baseUrlInterceptor.currentHost.value), info)
             verifiedHost = updated.ip
-            selectAdapter(updated)
+            deviceApiHolder.selectForDevice(updated)
             (deviceApiHolder.api as? RetrofitGrillyDeviceApi)?.acceptInfo(info)
             repository.setCapabilities(updated.capabilities)
             deviceStore.saveAndSelectDevice(updated)
@@ -190,7 +190,7 @@ class DeviceConnector @Inject constructor(
 
     private suspend fun <T> runOnSetupDevice(host: String, request: suspend () -> T): T {
         val oldHost = baseUrlInterceptor.currentHost.value
-        val oldAdapter = deviceApiHolder.api
+        val restoreAdapter = deviceApiHolder.snapshot()
         val demo = repository.isDemo.value
         val oldUuid = deviceStore.selectedDeviceUuid.first()?.takeUnless { it == "demo" }
         return try {
@@ -199,7 +199,7 @@ class DeviceConnector @Inject constructor(
             request()
         } finally {
             baseUrlInterceptor.currentHost.value = oldHost
-            deviceApiHolder.restore(oldAdapter)
+            restoreAdapter()
             repository.resumeConnection(demo = demo, deviceUuid = oldUuid)
         }
     }
@@ -211,7 +211,7 @@ class DeviceConnector @Inject constructor(
     ): ConnectResult {
         val oldUuid = deviceStore.selectedDeviceUuid.first()
         val oldHost = baseUrlInterceptor.currentHost.value
-        val oldAdapter = deviceApiHolder.api
+        val restoreAdapter = deviceApiHolder.snapshot()
         val oldCapabilities = repository.activeCapabilities.toList()
         val wasDemo = repository.isDemo.value
         val wasMonitoring = monitoringController.isRunning.value
@@ -224,11 +224,11 @@ class DeviceConnector @Inject constructor(
                 restore = {
                     if (savedDeviceAtLaunch == null) {
                         baseUrlInterceptor.currentHost.value = oldHost
-                        deviceApiHolder.restore(oldAdapter)
+                        restoreAdapter()
                         repository.setCapabilities(oldCapabilities)
                     } else {
                         baseUrlInterceptor.currentHost.value = savedDeviceAtLaunch.ip
-                        selectAdapter(savedDeviceAtLaunch)
+                        deviceApiHolder.selectForDevice(savedDeviceAtLaunch)
                         repository.setCapabilities(savedDeviceAtLaunch.capabilities)
                     }
                     repository.resumeConnection(
@@ -382,12 +382,6 @@ class DeviceConnector @Inject constructor(
         )
     }
 
-    private fun selectAdapter(device: KnownDevice) {
-        deviceApiHolder.selectForFirmware(
-            device.firmwareName.ifBlank { if (device.firmwareVariant == FirmwareVariant.GRILLY_PLUS) "grilly-plus" else "" },
-        )
-    }
-
     private suspend fun persistDevice(device: KnownDevice) {
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
@@ -395,7 +389,7 @@ class DeviceConnector @Inject constructor(
                 repository.pauseForConnectionChange(clearAlarms = true, resetHistory = true)
             }
             deviceStore.saveAndSelectDevice(device)
-            selectAdapter(device)
+            deviceApiHolder.selectForDevice(device)
             repository.setCapabilities(device.capabilities)
             repository.resumeConnection(demo = false, deviceUuid = device.uuid, seedHistory = true)
         }
