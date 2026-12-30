@@ -1,7 +1,10 @@
 package org.battlo.freegrilly.ui.update
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +23,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.update.FirmwareOffer
 import org.battlo.freegrilly.data.update.FirmwareUpdateState
@@ -27,6 +31,7 @@ import org.battlo.freegrilly.data.update.FirmwareUpdateState.Step
 import org.battlo.freegrilly.data.update.firmwareReleaseText
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DeviceOtaSection(
     modifier: Modifier = Modifier,
@@ -41,7 +46,23 @@ fun DeviceOtaSection(
 
     if (!supportsOta && current == null) return
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Settings above come and go while the grill restarts and would push the result out of view.
+    val section = remember { BringIntoViewRequester() }
+    var wasRunning by remember { mutableStateOf(false) }
+    val running = current is FirmwareUpdateState.Running
+    LaunchedEffect(running, supportsOta) {
+        if (running) wasRunning = true
+        else if (wasRunning) {
+            delay(500)
+            section.bringIntoView()
+            wasRunning = false
+        }
+    }
+
+    Column(
+        modifier = modifier.bringIntoViewRequester(section),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
