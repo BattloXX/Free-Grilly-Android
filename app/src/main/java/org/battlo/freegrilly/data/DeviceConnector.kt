@@ -173,6 +173,8 @@ class DeviceConnector @Inject constructor(
                         demo = wasDemo,
                         deviceUuid = oldUuid.takeIf { previousDevice },
                         seedHistory = restoreOnLaunch,
+                        // This grill was just unreachable. Polling continues and corrects the state.
+                        unreachable = !switching && targetUuid != null,
                     )
                     if (wasMonitoring || (restoreOnLaunch && monitoringEnabled)) {
                         monitoringController.start()
@@ -180,7 +182,8 @@ class DeviceConnector @Inject constructor(
                 },
             ) {
                 if (switching || targetUuid == null) monitoringController.stop()
-                repository.pauseForConnectionChange(clearAlarms = switching, resetHistory = switching)
+                // Alarms and history of the old grill stay until the new one is confirmed.
+                repository.pauseForConnectionChange(clearAlarms = false, resetHistory = false)
                 val result = attempt()
                 if (result.success && monitoringEnabled) monitoringController.start()
                 result
@@ -238,8 +241,7 @@ class DeviceConnector @Inject constructor(
         cancelReconnect()
         return connectionMutex.withLock {
             changeConnection(expectedUuid) {
-                val previousUuid = deviceStore.selectedDeviceUuid.first()
-                connectDirectly(normalized, expectedUuid, previousUuid)
+                connectDirectly(normalized, expectedUuid)
             }
         }
     }
@@ -247,7 +249,6 @@ class DeviceConnector @Inject constructor(
     private suspend fun connectDirectly(
         host: String,
         expectedUuid: String?,
-        previousUuid: String?,
     ): ConnectResult {
         val status = requestStatus(host) ?: return ConnectResult(false, R.string.connection_ip_unreachable, host)
         val info = requestInfo()
@@ -262,9 +263,6 @@ class DeviceConnector @Inject constructor(
             firmwareVersion = status.resolvedFirmware,
         )
         val device = enrich(fallback, info)
-        if (expectedUuid == null && isDeviceSwitch(previousUuid, device.uuid, wasDemo = false)) {
-            repository.pauseForConnectionChange(clearAlarms = true, resetHistory = true)
-        }
         persistDevice(device)
         return ConnectResult(true)
     }
@@ -286,9 +284,6 @@ class DeviceConnector @Inject constructor(
         // Some legacy devices were saved using their IP because no UUID was available.
         if (reportedUuid.isNotBlank() && reportedUuid != device.uuid && !savedByHost) return false
         val updated = enrich(device, info)
-        if (updated.uuid != device.uuid && updated.uuid != deviceStore.selectedDeviceUuid.first()) {
-            repository.pauseForConnectionChange(clearAlarms = true, resetHistory = true)
-        }
         persistDevice(updated)
         return true
     }
@@ -320,6 +315,9 @@ class DeviceConnector @Inject constructor(
     private suspend fun persistDevice(device: KnownDevice) {
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
+            if (isDeviceSwitch(deviceStore.selectedDeviceUuid.first(), device.uuid, repository.isDemo.value)) {
+                repository.pauseForConnectionChange(clearAlarms = true, resetHistory = true)
+            }
             deviceStore.saveAndSelectDevice(device)
             selectAdapter(device)
             repository.setCapabilities(device.capabilities)

@@ -163,12 +163,17 @@ class GrillyRepository @Inject constructor(
     }
 
     @Synchronized
-    fun resumeConnection(demo: Boolean, deviceUuid: String? = null, seedHistory: Boolean = false) {
+    fun resumeConnection(
+        demo: Boolean,
+        deviceUuid: String? = null,
+        seedHistory: Boolean = false,
+        unreachable: Boolean = false,
+    ) {
         val poll = demo || deviceUuid != null
         activeDeviceUuid = deviceUuid
         _isDemo.value = demo
         _statusFlow.value = if (demo) GrillyUiState.Demo()
-            else if (poll) GrillyUiState.Loading else GrillyUiState.Disconnected
+            else if (poll && !unreachable) GrillyUiState.Loading else GrillyUiState.Disconnected
         seedOnNextPoll = seedHistory && !demo
         pollingPaused = !poll
         if (poll) startPolling()
