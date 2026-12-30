@@ -36,6 +36,18 @@ object GrillyDimens {
     // Component sizes
     // ---------------------------------------------------------------------------
 
+    /** Icon inside a button or next to a line of text */
+    val iconSm = 18.dp
+
+    /** Default icon: navigation, icon buttons, list rows */
+    val iconMd = 24.dp
+
+    /** Icon that identifies a list entry, inside an [iconBadge] */
+    val iconLg = 28.dp
+
+    /** Tinted square behind an [iconLg] */
+    val iconBadge = 48.dp
+
     /** Default internal padding for cards */
     val cardPadding = 16.dp
 

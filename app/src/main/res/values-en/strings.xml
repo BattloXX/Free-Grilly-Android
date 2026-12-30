@@ -461,4 +461,5 @@
     <string name="widget_preview_time">As of 18:32</string>
     <string name="widget_preview_probe">Probe 1 · 54°C</string>
     <string name="widget_preview_target">Heating · Target 62°C</string>
+    <string name="wifi_signal_percent">Wi-Fi signal %1$d %%</string>
 </resources>

@@ -3,31 +3,30 @@ package org.battlo.freegrilly.ui.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.annotation.DrawableRes
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.battlo.freegrilly.R
 
 data class NavItem(
     val route: String,
-    val icon: ImageVector,
+    @DrawableRes val icon: Int,
     val labelRes: Int,
 )
 
 val navItems = listOf(
-    NavItem("dashboard", Icons.Default.Thermostat, R.string.nav_dashboard),
-    NavItem("library", Icons.Default.MenuBook, R.string.nav_library),
-    NavItem("history", Icons.Default.History, R.string.nav_history),
-    NavItem("settings", Icons.Default.Settings, R.string.nav_settings),
+    NavItem("dashboard", R.drawable.ic_grill, R.string.nav_dashboard),
+    NavItem("library", R.drawable.ic_book_2, R.string.nav_library),
+    NavItem("history", R.drawable.ic_history, R.string.nav_history),
+    NavItem("settings", R.drawable.ic_settings, R.string.nav_settings),
 )
 
 @Composable
@@ -51,7 +50,7 @@ fun AdaptiveScaffold(
                                     .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                             ) {
                                 navItems.forEach { item ->
-                                    val selected = currentRoute == item.route
+                                    val selected = currentRoute.substringBefore("?") == item.route
                                     TextButton(
                                         onClick = { onNavigate(item.route) },
                                         modifier = Modifier.heightIn(min = 48.dp).semantics { this.selected = selected },
@@ -60,7 +59,7 @@ fun AdaptiveScaffold(
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
                                         ),
                                     ) {
-                                        Icon(item.icon, contentDescription = null)
+                                        Icon(painterResource(item.icon), contentDescription = null)
                                         Spacer(Modifier.width(6.dp))
                                         Text(stringResource(item.labelRes))
                                     }
@@ -71,9 +70,9 @@ fun AdaptiveScaffold(
                         NavigationBar {
                             navItems.forEach { item ->
                                 NavigationBarItem(
-                                    selected = currentRoute == item.route,
+                                    selected = currentRoute.substringBefore("?") == item.route,
                                     onClick = { onNavigate(item.route) },
-                                    icon = { Icon(item.icon, contentDescription = null) },
+                                    icon = { Icon(painterResource(item.icon), contentDescription = null) },
                                     label = { Text(stringResource(item.labelRes)) },
                                 )
                             }
@@ -90,9 +89,9 @@ fun AdaptiveScaffold(
                 Spacer(Modifier.height(16.dp))
                 navItems.forEach { item ->
                     NavigationRailItem(
-                        selected = currentRoute == item.route,
+                        selected = currentRoute.substringBefore("?") == item.route,
                         onClick = { onNavigate(item.route) },
-                        icon = { Icon(item.icon, contentDescription = null) },
+                        icon = { Icon(painterResource(item.icon), contentDescription = null) },
                         label = { Text(stringResource(item.labelRes)) },
                     )
                 }

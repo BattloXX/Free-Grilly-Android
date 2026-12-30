@@ -461,4 +461,5 @@
     <string name="widget_preview_time">Stand 18:32</string>
     <string name="widget_preview_probe">Sonde 1 · 54°C</string>
     <string name="widget_preview_target">Heizt auf · Ziel 62°C</string>
+    <string name="wifi_signal_percent">WLAN-Signal %1$d %%</string>
 </resources>

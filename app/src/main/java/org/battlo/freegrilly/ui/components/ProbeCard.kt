@@ -1,10 +1,12 @@
 package org.battlo.freegrilly.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -20,6 +22,7 @@ import org.battlo.freegrilly.domain.ProbeStatus
 import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.domain.finishTime
 import org.battlo.freegrilly.domain.probeProgress
+import org.battlo.freegrilly.ui.theme.GrillyDimens
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import java.text.DateFormat
 import kotlin.math.roundToInt
@@ -102,21 +105,25 @@ fun ProbeCard(
                 fontWeight = FontWeight.Bold,
                 color = temperatureColor,
             )
-            Text(statusLabel, style = MaterialTheme.typography.labelLarge, color = temperatureColor)
-            if (threshold != null) Text(threshold, style = MaterialTheme.typography.bodyMedium)
+            IconLabel(
+                statusLabel, probeStatusIcon(status),
+                style = MaterialTheme.typography.labelLarge,
+                color = temperatureColor,
+            )
+            if (threshold != null) IconLabel(threshold, R.drawable.ic_target)
             if (progress != null) {
                 LinearProgressIndicator(
                     progress = { progress },
                     color = temperatureColor,
-                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     drawStopIndicator = {},
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (remaining != null) Text(remaining, style = MaterialTheme.typography.bodyMedium)
-            if (finish != null) Text(finish, style = MaterialTheme.typography.bodyMedium)
-            if (stepAlert != null) Text(stepAlert, style = MaterialTheme.typography.titleSmall)
-            if (nextStep != null) Text(nextStep, style = MaterialTheme.typography.bodyMedium)
+            if (remaining != null) IconLabel(remaining, R.drawable.ic_hourglass)
+            if (finish != null) IconLabel(finish, R.drawable.ic_clock)
+            if (stepAlert != null) IconLabel(stepAlert, R.drawable.ic_bell_ringing, style = MaterialTheme.typography.titleSmall)
+            if (nextStep != null) IconLabel(nextStep, R.drawable.ic_list_check)
             if (historyData.size > 2) {
                 Sparkline(
                     data = historyData,
@@ -129,6 +136,16 @@ fun ProbeCard(
             }
         }
     }
+}
+
+@DrawableRes
+internal fun probeStatusIcon(status: ProbeStatus): Int = when (status) {
+    ProbeStatus.IDLE -> R.drawable.ic_temperature
+    ProbeStatus.HEATING -> R.drawable.ic_trending_up
+    ProbeStatus.ALMOST -> R.drawable.ic_flame
+    ProbeStatus.READY, ProbeStatus.IN_RANGE -> R.drawable.ic_circle_check
+    ProbeStatus.OFFLINE -> R.drawable.ic_plug_connected_x
+    ProbeStatus.ALARM -> R.drawable.ic_bell_ringing
 }
 
 @Composable
