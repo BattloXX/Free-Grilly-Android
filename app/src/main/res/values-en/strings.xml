@@ -403,7 +403,7 @@
     <string name="timer_default_name">Timer</string>
     <string name="timer_add">Add timer</string>
     <string name="timer_name">Name (optional)</string>
-    <string name="timer_name_limit">Use at most 24 UTF-8 bytes for the name.</string>
+    <string name="timer_name_limit">The name is too long.</string>
     <string name="timer_minutes">Duration (1–1440 min)</string>
     <string name="timer_start">Start</string>
     <string name="timer_start_failed">Could not start the timer.</string>
@@ -421,9 +421,9 @@
     <string name="cook_steps">Cooking steps</string>
     <string name="steps_require_target">Set a target temperature first.</string>
     <string name="step_action">Action</string>
-    <string name="step_action_limit">Use 1–16 UTF-8 bytes, with no vertical bars or colons.</string>
+    <string name="step_action_limit">Use 1 to 16 characters, without | or :.</string>
     <string name="step_temperature">Temperature (°%1$s)</string>
-    <string name="step_temperature_limit">Enter whole degrees from 1 up to the target.</string>
+    <string name="step_temperature_limit">Enter whole degrees, at least 1 and below the target.</string>
     <string name="step_ignored">At or above the target. This step will be skipped.</string>
     <string name="step_add">Add step</string>
     <string name="step_remove">Remove step</string>
@@ -446,4 +446,19 @@
     <string name="notice_battery_threshold">Battery below %1$d%%</string>
     <string name="notice_auto_off">Grill will shut down in under 5 minutes</string>
     <string name="notice_unplugged">Probe unplugged during cooking</string>
+    <!-- Home screen widget -->
+    <string name="widget_name">Free-Grilly Probes</string>
+    <string name="widget_description">Shows temperature, target, and status for up to four probes.</string>
+    <string name="widget_demo">Demo</string>
+    <string name="widget_demo_offline">Demo · Offline</string>
+    <string name="widget_no_device">No device selected</string>
+    <string name="widget_reading_time">As of %1$s</string>
+    <string name="widget_stale_time">Old reading at %1$s</string>
+    <string name="widget_no_probes_time">No probes · %1$s</string>
+    <string name="widget_alarm">Alarm</string>
+    <string name="widget_missing_temperature">–</string>
+    <string name="widget_save_failed">Could not save the widget reading.</string>
+    <string name="widget_preview_time">As of 18:32</string>
+    <string name="widget_preview_probe">Probe 1 · 54°C</string>
+    <string name="widget_preview_target">Heating · Target 62°C</string>
 </resources>

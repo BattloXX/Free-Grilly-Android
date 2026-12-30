@@ -11,6 +11,7 @@ sealed interface GrillyUiState {
         val deviceUuid: String,
         val readingAtMs: Long = 0L,
         val progressStarts: Map<Int, Float> = emptyMap(),
+        val readingElapsedMs: Long? = null,
     ) : GrillyUiState
     data class Disconnected(
         val lastReading: Connected? = null,
@@ -20,6 +21,7 @@ sealed interface GrillyUiState {
         val status: GrillState? = null,
         val readingAtMs: Long = 0L,
         val progressStarts: Map<Int, Float> = emptyMap(),
+        val readingElapsedMs: Long? = null,
     ) : GrillyUiState
 }
 

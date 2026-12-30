@@ -15,6 +15,9 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.battlo.freegrilly.domain.CookingNoticeKind
 import org.battlo.freegrilly.service.monitoringOnOpen
+import org.battlo.freegrilly.widget.WIDGET_DEMO_DEVICE
+import org.battlo.freegrilly.widget.WidgetCache
+import org.battlo.freegrilly.widget.WidgetSnapshot
 import java.io.IOException
 import org.battlo.freegrilly.data.update.DeviceFirmwareInfo
 import org.battlo.freegrilly.data.update.firmwareCheckDue
@@ -39,6 +42,7 @@ class DeviceStore @Inject constructor(
         val KEY_BACKGROUND_MONITORING = booleanPreferencesKey("background_monitoring")
         private val KEY_MONITORING_DEVICE = stringPreferencesKey("monitoring_device_uuid")
         private val KEY_MONITORING_RUNNING = booleanPreferencesKey("monitoring_was_running")
+        private val KEY_WIDGET_READING = stringPreferencesKey("widget_reading")
         val KEY_DEMO_MODE = booleanPreferencesKey("is_demo_mode")
         private val KEY_DISABLED_NOTICES = stringSetPreferencesKey("disabled_cooking_notices")
     }
@@ -136,6 +140,7 @@ class DeviceStore @Inject constructor(
                     .onFailure { if (it is CancellationException) throw it }
                     .getOrDefault(emptyList())
             } ?: emptyList()
+            if (prefs.widgetDeviceId() != device.uuid) prefs.remove(KEY_WIDGET_READING)
             val updated = existing.filter { it.uuid != device.uuid } + device
             prefs[KEY_KNOWN_DEVICES] = Json.encodeToString(updated)
             prefs[KEY_SELECTED_UUID] = device.uuid
@@ -149,6 +154,7 @@ class DeviceStore @Inject constructor(
             val existing = prefs[KEY_KNOWN_DEVICES]?.let {
                 runCatching { Json.decodeFromString<List<KnownDevice>>(it) }.getOrDefault(emptyList())
             } ?: emptyList()
+            if (prefs.widgetDeviceId() == uuid) prefs.remove(KEY_WIDGET_READING)
             prefs[KEY_KNOWN_DEVICES] = Json.encodeToString(existing.filter { it.uuid != uuid })
         }
     }
@@ -199,11 +205,41 @@ class DeviceStore @Inject constructor(
             .getOrDefault(emptyList())
     }
 
+    internal val widgetCache: Flow<WidgetCache> = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { prefs ->
+            val deviceId = prefs.widgetDeviceId()
+            val snapshot = prefs[KEY_WIDGET_READING]?.let { raw ->
+                try {
+                    Json.decodeFromString<WidgetSnapshot>(raw)
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }
+            WidgetCache(deviceId, snapshot?.takeIf { it.deviceId == deviceId })
+        }
+        .distinctUntilChanged()
+
+    internal suspend fun saveWidgetReading(snapshot: WidgetSnapshot) {
+        dataStore.edit { prefs ->
+            if (prefs.widgetDeviceId() == snapshot.deviceId) {
+                prefs[KEY_WIDGET_READING] = Json.encodeToString(snapshot)
+            }
+        }
+    }
+
+    private fun Preferences.widgetDeviceId(): String? {
+        val uuid = this[KEY_SELECTED_UUID]
+        if (this[KEY_DEMO_MODE] == true || uuid == WIDGET_DEMO_DEVICE) return WIDGET_DEMO_DEVICE
+        return uuid?.takeIf { id -> readKnownDevices().any { it.uuid == id } }
+    }
+
     suspend fun setTemperatureUnit(unit: String) = dataStore.edit { it[KEY_UNIT] = unit }
     suspend fun setAppTheme(theme: AppTheme) = dataStore.edit { it[KEY_THEME] = theme.name }
     suspend fun setAppLanguage(lang: String) = dataStore.edit { it[KEY_LANGUAGE] = lang }
     suspend fun setBackgroundMonitoring(enabled: Boolean) = dataStore.edit { it[KEY_BACKGROUND_MONITORING] = enabled }
     suspend fun setDemoMode(enabled: Boolean) = dataStore.edit {
+        val previousDevice = it.widgetDeviceId()
         it[KEY_DEMO_MODE] = enabled
         if (enabled) {
             it[KEY_SELECTED_UUID] = "demo"
@@ -212,5 +248,6 @@ class DeviceStore @Inject constructor(
             it.remove(KEY_SELECTED_UUID)
             it.remove(KEY_SELECTED_IP)
         }
+        if (it.widgetDeviceId() != previousDevice) it.remove(KEY_WIDGET_READING)
     }
 }

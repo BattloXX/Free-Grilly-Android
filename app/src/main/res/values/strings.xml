@@ -403,7 +403,7 @@
     <string name="timer_default_name">Timer</string>
     <string name="timer_add">Timer anlegen</string>
     <string name="timer_name">Name (optional)</string>
-    <string name="timer_name_limit">Der Name darf höchstens 24 UTF-8-Bytes lang sein.</string>
+    <string name="timer_name_limit">Der Name ist zu lang.</string>
     <string name="timer_minutes">Dauer (1–1440 Min.)</string>
     <string name="timer_start">Starten</string>
     <string name="timer_start_failed">Der Timer konnte nicht gestartet werden.</string>
@@ -421,7 +421,7 @@
     <string name="cook_steps">Zwischenschritte</string>
     <string name="steps_require_target">Stelle zuerst eine Zieltemperatur ein.</string>
     <string name="step_action">Aktion</string>
-    <string name="step_action_limit">1–16 UTF-8-Bytes, ohne senkrechten Strich oder Doppelpunkt.</string>
+    <string name="step_action_limit">Bitte 1 bis 16 Zeichen, ohne | oder :. Umlaute zählen doppelt.</string>
     <string name="step_temperature">Temperatur (°%1$s)</string>
     <string name="step_temperature_limit">Gib ganze Grad ab 1 und unter dem Ziel ein.</string>
     <string name="step_ignored">Liegt am oder über dem Ziel und wird übersprungen.</string>
@@ -446,4 +446,19 @@
     <string name="notice_battery_threshold">Akku unter %1$d %%</string>
     <string name="notice_auto_off">Griller schaltet in weniger als 5 Minuten ab</string>
     <string name="notice_unplugged">Sonde beim Garen abgezogen</string>
+    <!-- Home screen widget -->
+    <string name="widget_name">Free-Grilly-Sonden</string>
+    <string name="widget_description">Zeigt bis zu vier Sonden mit Temperatur, Ziel und Status.</string>
+    <string name="widget_demo">Demo</string>
+    <string name="widget_demo_offline">Demo · Offline</string>
+    <string name="widget_no_device">Kein Gerät ausgewählt</string>
+    <string name="widget_reading_time">Stand %1$s</string>
+    <string name="widget_stale_time">Alter Stand %1$s</string>
+    <string name="widget_no_probes_time">Keine Sonde · %1$s</string>
+    <string name="widget_alarm">Alarm</string>
+    <string name="widget_missing_temperature">–</string>
+    <string name="widget_save_failed">Der Widget-Stand konnte nicht gespeichert werden.</string>
+    <string name="widget_preview_time">Stand 18:32</string>
+    <string name="widget_preview_probe">Sonde 1 · 54°C</string>
+    <string name="widget_preview_target">Heizt auf · Ziel 62°C</string>
 </resources>
