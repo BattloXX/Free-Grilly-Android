@@ -398,4 +398,20 @@
     <string name="onboarding_ap_failed">Der Griller ist nicht erreichbar. Verbinde dich mit seinem WLAN und versuche es erneut.</string>
     <string name="onboarding_save_wifi_failed">Die WLAN-Daten konnten nicht gespeichert werden. Prüfe die Eingaben und die Verbindung zum Griller-WLAN.</string>
     <string name="onboarding_manual_connection_failed">Unter dieser Adresse ist dein Griller nicht erreichbar.</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_name">Free-Grilly-Sonden</string>
+    <string name="widget_description">Zeigt bis zu vier Sonden mit Temperatur, Ziel und Status.</string>
+    <string name="widget_demo">Demo</string>
+    <string name="widget_demo_offline">Demo · Offline</string>
+    <string name="widget_no_device">Kein Gerät ausgewählt</string>
+    <string name="widget_reading_time">Stand %1$s</string>
+    <string name="widget_stale_time">Alter Stand %1$s</string>
+    <string name="widget_no_probes_time">Keine Sonde · %1$s</string>
+    <string name="widget_alarm">Alarm</string>
+    <string name="widget_missing_temperature">–</string>
+    <string name="widget_save_failed">Der Widget-Stand konnte nicht gespeichert werden.</string>
+    <string name="widget_preview_time">Stand 18:32</string>
+    <string name="widget_preview_probe">Sonde 1 · 54°C</string>
+    <string name="widget_preview_target">Heizt auf · Ziel 62°C</string>
 </resources>

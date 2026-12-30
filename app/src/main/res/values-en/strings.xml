@@ -398,4 +398,20 @@
     <string name="onboarding_ap_failed">The grill is unreachable. Join its Wi-Fi and try again.</string>
     <string name="onboarding_save_wifi_failed">Could not save your Wi-Fi details. Check your entries and the connection to the grill’s Wi-Fi.</string>
     <string name="onboarding_manual_connection_failed">The grill is unreachable at this address.</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_name">Free-Grilly Probes</string>
+    <string name="widget_description">Shows temperature, target, and status for up to four probes.</string>
+    <string name="widget_demo">Demo</string>
+    <string name="widget_demo_offline">Demo · Offline</string>
+    <string name="widget_no_device">No device selected</string>
+    <string name="widget_reading_time">As of %1$s</string>
+    <string name="widget_stale_time">Old reading at %1$s</string>
+    <string name="widget_no_probes_time">No probes · %1$s</string>
+    <string name="widget_alarm">Alarm</string>
+    <string name="widget_missing_temperature">–</string>
+    <string name="widget_save_failed">Could not save the widget reading.</string>
+    <string name="widget_preview_time">As of 18:32</string>
+    <string name="widget_preview_probe">Probe 1 · 54°C</string>
+    <string name="widget_preview_target">Heating · Target 62°C</string>
 </resources>

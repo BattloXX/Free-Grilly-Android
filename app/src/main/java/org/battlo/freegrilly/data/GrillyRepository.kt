@@ -1,5 +1,6 @@
 package org.battlo.freegrilly.data
 
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -125,6 +126,7 @@ class GrillyRepository @Inject constructor(
                             appendAndPersist(checkNotNull(deviceUuid), reading)
                         }
                         val readingAtMs = System.currentTimeMillis()
+                        val readingElapsedMs = SystemClock.elapsedRealtime()
                         consecutiveFailures = 0
                         synchronized(this@GrillyRepository) {
                             pollContext.ensureActive()
@@ -149,7 +151,7 @@ class GrillyRepository @Inject constructor(
                                     }
                                 }
                                 demoSamples.value = samples
-                                GrillyUiState.Demo(status, readingAtMs, starts)
+                                GrillyUiState.Demo(status, readingAtMs, starts, readingElapsedMs)
                             } else {
                                 GrillyUiState.Connected(
                                     status = status,
@@ -157,6 +159,7 @@ class GrillyRepository @Inject constructor(
                                     history = synchronized(historyBuffers) { historyBuffers.mapValues { it.value.toList() } },
                                     readingAtMs = readingAtMs,
                                     progressStarts = starts,
+                                    readingElapsedMs = readingElapsedMs,
                                 ).also { lastReading = it }
                             }
                         }
