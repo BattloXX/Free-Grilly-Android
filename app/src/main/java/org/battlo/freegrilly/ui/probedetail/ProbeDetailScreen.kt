@@ -11,8 +11,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -21,16 +24,18 @@ import kotlinx.coroutines.launch
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.domain.AlarmMode
-import org.battlo.freegrilly.domain.EtaFormatter
+import org.battlo.freegrilly.domain.ProbeStatus
 import org.battlo.freegrilly.domain.ProbeAlarm
 import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.ui.components.AlarmBanner
 import org.battlo.freegrilly.ui.components.CompactHeader
-import org.battlo.freegrilly.ui.components.ProbeRangeState
+import org.battlo.freegrilly.ui.components.probeStatusLabel
+import org.battlo.freegrilly.ui.components.remainingTime
 import org.battlo.freegrilly.ui.components.TimeSeriesChart
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProbeDetailScreen(
     probeId: Int,
@@ -44,6 +49,7 @@ fun ProbeDetailScreen(
     val window by viewModel.window.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
     val supportsClearHistory by viewModel.supportsClearHistory.collectAsStateWithLifecycle()
+    val supportsEta by viewModel.supportsEta.collectAsStateWithLifecycle()
     val supportsCalibration by viewModel.supportsCalibration.collectAsStateWithLifecycle()
     val colors = LocalGrillyColors.current
     var alarmDraftProbe by remember { mutableStateOf<Probe?>(null) }
@@ -52,10 +58,14 @@ fun ProbeDetailScreen(
 
     Column(Modifier.fillMaxSize()) {
         CompactHeader(
-            title = probe?.name ?: "Sonde $probeId",
+            title = probe?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.probe_slot, probeId),
             onBack = onBack,
             actions = {
-                IconButton(onClick = { showRenameDialog = true }) {
+                IconButton(
+                    onClick = { showRenameDialog = true },
+                    enabled = probe != null,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
                     Icon(
                         Icons.Default.DriveFileRenameOutline,
                         contentDescription = stringResource(R.string.rename_probe),
@@ -73,35 +83,32 @@ fun ProbeDetailScreen(
             alarm?.let { AlarmBanner(it, unit = unit, onMute = { viewModel.muteAlarm() }) }
             probe?.let { p ->
                 val mode = ProbeAlarm.mode(p)
+                val status = ProbeStatus.from(p, alarm != null)
+                val label = probeStatusLabel(p, status, alarm != null)
+                val temperature = p.temperatureC?.takeIf { p.connected }?.let { TempUtils.format(it, unit, 1) }
+                val threshold = ProbeAlarm.temperatureLabel(p, unit)?.let {
+                    stringResource(if (mode == AlarmMode.TARGET) R.string.probe_target_value else R.string.probe_range_value, it)
+                }
+                val remaining = p.etaSeconds?.takeIf { p.connected && supportsEta && mode == AlarmMode.TARGET && it > 0 }
+                    ?.let { remainingTime(it, p.etaRough) }
+                val summary = listOfNotNull(temperature, label, threshold, remaining).joinToString(". ")
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(
-                        Modifier.padding(24.dp).fillMaxWidth(),
+                        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary }.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            TempUtils.format(p.resolvedTemperature, unit, 1),
-                            fontSize = 64.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (p.alarm) colors.criticalRed else colors.emberOrange,
-                        )
-                        ProbeAlarm.label(p, unit)?.let { label ->
+                        if (temperature != null) {
                             Text(
-                                label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                temperature,
+                                fontSize = 48.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (status == ProbeStatus.ALARM) colors.criticalRed else colors.tempDisplay,
                             )
                         }
-                        if (mode == AlarmMode.RANGE) {
-                            ProbeRangeState(p, MaterialTheme.typography.bodyLarge)
-                        }
-                        if (mode == AlarmMode.TARGET && (p.etaSeconds ?: -1) >= 0) {
-                            Text(
-                                EtaFormatter.format(requireNotNull(p.etaSeconds)),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.successGreen,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
+                        Text(label)
+                        if (threshold != null) Text(threshold)
+                        if (remaining != null) Text(remaining)
                     }
                 }
 
@@ -110,7 +117,7 @@ fun ProbeDetailScreen(
                         Column(Modifier.padding(16.dp)) {
                             Text(stringResource(R.string.temperature_history), style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 HistoryWindow.entries.forEach { w ->
                                     FilterChip(
                                         selected = window == w,
@@ -124,21 +131,22 @@ fun ProbeDetailScreen(
                                 data = samples,
                                 targetTemp = p.targetTemperatureC,
                                 minimumTemp = p.minimumTemperatureC,
-                                color = if (p.alarm) colors.criticalRed else colors.emberOrange,
-                                modifier = Modifier.fillMaxWidth().height(180.dp),
+                                color = if (status == ProbeStatus.ALARM) colors.criticalRed else colors.tempDisplay,
+                                modifier = Modifier.fillMaxWidth(),
                                 strokeWidth = 2f,
+                                plotHeight = 150.dp,
                             )
                         }
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { alarmDraftProbe = p }, modifier = Modifier.weight(1f)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { alarmDraftProbe = p }) {
                         Icon(Icons.Default.Edit, null)
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.edit_alarm))
                     }
-                    Button(onClick = { onOpenLibrary(probeId) }, modifier = Modifier.weight(1f)) {
+                    Button(onClick = { onOpenLibrary(probeId) }) {
                         Icon(Icons.Default.MenuBook, null)
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.assign_food))
@@ -197,7 +205,7 @@ fun ProbeDetailScreen(
             onDismissRequest = { if (!saving) showRenameDialog = false },
             title = { Text(stringResource(R.string.rename_probe)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it; failed = false },
@@ -374,15 +382,17 @@ private fun CalibrationCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                OutlinedButton(onClick = { draftOffsetC -= 0.1f }) {
+                IconButton(onClick = { draftOffsetC -= 0.1f }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                     Icon(Icons.Default.Remove, contentDescription = stringResource(R.string.probe_calibration_decrease))
                 }
                 Text(
                     TempUtils.formatOffset(draftOffsetC, unit),
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
-                OutlinedButton(onClick = { draftOffsetC += 0.1f }) {
+                IconButton(onClick = { draftOffsetC += 0.1f }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                     Icon(Icons.Default.Add, contentDescription = stringResource(R.string.probe_calibration_increase))
                 }
             }

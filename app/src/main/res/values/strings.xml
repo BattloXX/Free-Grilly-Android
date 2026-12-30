@@ -152,7 +152,7 @@
     <string name="demo_mode">Demo-Modus</string>
 
     <!-- §8 Multi-Device -->
-    <string name="switch_device">Gerät wechseln</string>
+    <string name="switch_device">Anderes Gerät</string>
 
     <!-- Device Selector -->
     <string name="select_device_title">Griller auswählen</string>
@@ -256,4 +256,49 @@
     <string name="firmware_download_not_found">Firmware-Download nicht gefunden.</string>
     <string name="firmware_download_failed">Der Firmware-Download ist fehlgeschlagen.</string>
     <string name="firmware_upload_failed">Die Firmware konnte nicht übertragen werden.</string>
+    <string name="probe_slot">Sonde %1$d</string>
+    <string name="probe_idle">Ohne Ziel</string>
+    <string name="probe_heating">Heizt auf</string>
+    <string name="probe_almost">Fast am Ziel</string>
+    <string name="probe_ready">Ziel erreicht</string>
+    <string name="probe_alarm_pending">Alarm offen</string>
+    <string name="probe_offline">Nicht verbunden</string>
+    <string name="probe_target_value">Ziel %1$s</string>
+    <string name="probe_range_value">Bereich %1$s</string>
+    <string name="probe_finish_time">Fertig ca. %1$s</string>
+    <string name="eta_less_than_minute">unter 1 Min.</string>
+    <string name="eta_minutes">%1$d Min.</string>
+    <string name="eta_hours">%1$d Std.</string>
+    <string name="eta_hours_minutes">%1$d Std. %2$d Min.</string>
+    <string name="eta_remaining">Noch %1$s</string>
+    <string name="eta_rough_remaining">Noch ungefähr %1$s</string>
+    <string name="dashboard_free_slots">Frei:</string>
+    <string name="dashboard_no_probes">Schließ eine Sonde an, um ihre Temperatur hier zu sehen.</string>
+    <string name="dashboard_offline">Keine Verbindung</string>
+    <string name="dashboard_offline_with_age">Keine Verbindung – %1$s</string>
+    <string name="reading_age_just_now">Stand von gerade eben</string>
+    <string name="settings_theme">Design</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="error_save_theme">Das Design konnte nicht gespeichert werden.</string>
+    <string name="unit_celsius">°C (Celsius)</string>
+    <string name="unit_fahrenheit">°F (Fahrenheit)</string>
+    <string name="lang_german">Deutsch</string>
+    <string name="lang_english">English</string>
+    <string name="go_back">Zurück</string>
+    <string name="scan_devices">Geräte suchen</string>
+    <string name="close_device_options">Geräteoptionen schließen</string>
+    <string name="remove_device_named">%1$s entfernen</string>
+    <string name="firmware_short">FW %1$s</string>
+    <string name="wifi_network_name">WLAN-Netzwerk</string>
+    <string name="hide_password">Passwort ausblenden</string>
+    <string name="show_password">Passwort anzeigen</string>
+    <string name="demo_probe_1_name">Hähnchenbrust</string>
+    <string name="demo_probe_3_name">Schweinenacken</string>
+    <plurals name="reading_age_minutes">
+        <item quantity="one">Stand vor %d Minute</item>
+        <item quantity="other">Stand vor %d Minuten</item>
+    </plurals>
+    <string name="probe_target_progress">Zielfortschritt %d %%</string>
+    <string name="probe_range_progress">Position im Bereich %d %%</string>
 </resources>

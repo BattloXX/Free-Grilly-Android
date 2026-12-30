@@ -7,6 +7,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.Capabilities
+import org.battlo.freegrilly.data.hasFlag
+import org.battlo.freegrilly.data.supports
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.ui.UserMessages
 import org.battlo.freegrilly.data.GrillyRepository
@@ -79,6 +82,10 @@ class ProbeDetailViewModel @Inject constructor(
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "celcius")
+
+    val supportsEta = combine(repository.capabilitiesFlow, repository.isDemo) { flags, demo ->
+        demo || flags.supports(Capabilities.ETA)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val supportsClearHistory: StateFlow<Boolean> = repository.features
         .map { it.clearHistory }

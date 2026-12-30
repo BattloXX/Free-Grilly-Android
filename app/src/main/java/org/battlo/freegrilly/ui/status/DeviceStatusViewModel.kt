@@ -105,11 +105,12 @@ class DeviceStatusViewModel @Inject constructor(
     ) { state, caps, info, ip, demo ->
         val status = when (state) {
             is GrillyUiState.Connected -> state.status
+            is GrillyUiState.Disconnected -> state.lastReading?.status
+            is GrillyUiState.Loading -> state.retryReading?.lastReading?.status
             is GrillyUiState.Demo -> state.status
-            else -> null
         }
         DeviceStatusUi(
-            connected = status != null || demo,
+            connected = state is GrillyUiState.Connected || demo,
             demo = demo,
             name = info?.name?.ifBlank { null } ?: status?.identity?.name.orEmpty(),
             firmwareName = info?.firmwareName?.ifBlank { null } ?: status?.identity?.firmwareName.orEmpty(),

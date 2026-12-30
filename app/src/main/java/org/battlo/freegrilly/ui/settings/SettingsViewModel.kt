@@ -3,9 +3,11 @@ package org.battlo.freegrilly.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.AppTheme
 import org.battlo.freegrilly.data.Capabilities
 import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.ui.UserMessages
@@ -26,6 +28,15 @@ class SettingsViewModel @Inject constructor(
     private val alarmController: AlarmController,
     private val userMessages: UserMessages,
 ) : ViewModel() {
+
+    val appTheme = deviceStore.appTheme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppTheme.DARK)
+
+    fun setTheme(theme: AppTheme) = viewModelScope.launch {
+        runCatching { deviceStore.setAppTheme(theme) }.onFailure {
+            if (it is CancellationException) throw it
+            userMessages.show(R.string.error_save_theme)
+        }
+    }
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "celcius")

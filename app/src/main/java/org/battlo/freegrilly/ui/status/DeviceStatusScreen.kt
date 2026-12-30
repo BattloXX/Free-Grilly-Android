@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.ui.components.CompactHeader
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,15 +29,11 @@ fun DeviceStatusScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.status_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
+            CompactHeader(
+                title = stringResource(R.string.status_title),
+                onBack = onBack,
                 actions = {
-                    IconButton(onClick = { viewModel.refresh() }) {
+                    IconButton(onClick = { viewModel.refresh() }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.status_refresh))
                     }
                 },
@@ -98,7 +94,7 @@ fun DeviceStatusScreen(
             StatusCard(stringResource(R.string.status_section_probes)) {
                 StatusRow(
                     stringResource(R.string.status_probes_connected),
-                    if (ui.connected) "${ui.probesConnected} / ${ui.probesTotal}" else dash,
+                    if (ui.probesTotal > 0) "${ui.probesConnected} / ${ui.probesTotal}" else dash,
                 )
                 StatusRow(
                     stringResource(R.string.status_unit),

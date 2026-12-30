@@ -83,12 +83,12 @@ class GrillyForegroundService : Service() {
                     val now = SystemClock.elapsedRealtime()
                     val connected = when (state) {
                         is GrillyUiState.Connected -> true
-                        GrillyUiState.Disconnected -> false
+                        is GrillyUiState.Disconnected -> false
                         is GrillyUiState.Demo -> {
                             stopSelf()
                             return@collect
                         }
-                        GrillyUiState.Loading -> null
+                        is GrillyUiState.Loading -> null
                     }
                     val status = (state as? GrillyUiState.Connected)?.status
                     val hasProbe = status?.probes?.any { it.connected } == true
@@ -100,8 +100,8 @@ class GrillyForegroundService : Service() {
                         is GrillyUiState.Connected -> MonitorNotificationText.format(
                             state.status.probes, state.status.temperatureUnit, getString(R.string.monitor_no_probes),
                         )
-                        GrillyUiState.Disconnected -> getString(R.string.monitor_disconnected)
-                        GrillyUiState.Loading -> getString(R.string.foreground_notification_text)
+                        is GrillyUiState.Disconnected -> getString(R.string.monitor_disconnected)
+                        is GrillyUiState.Loading -> getString(R.string.foreground_notification_text)
                         is GrillyUiState.Demo -> return@collect
                     }
                 }

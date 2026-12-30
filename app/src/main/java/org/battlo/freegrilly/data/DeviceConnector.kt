@@ -183,7 +183,11 @@ class DeviceConnector @Inject constructor(
             ) {
                 if (switching || targetUuid == null) monitoringController.stop()
                 // Alarms and history of the old grill stay until the new one is confirmed.
-                repository.pauseForConnectionChange(clearAlarms = false, resetHistory = false)
+                repository.pauseForConnectionChange(
+                    clearAlarms = false,
+                    resetHistory = false,
+                    keepDisconnectedReading = !switching && targetUuid != null,
+                )
                 val result = attempt()
                 if (result.success && monitoringEnabled) monitoringController.start()
                 result

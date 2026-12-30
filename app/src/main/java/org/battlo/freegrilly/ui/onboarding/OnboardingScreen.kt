@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,7 +44,7 @@ fun OnboardingScreen(
             text = { Text(if (msg is OnboardingError.RequestFailed) {
                 stringResource(msg.messageRes, msg.detail.orEmpty())
             } else stringResource(msg.messageRes)) },
-            confirmButton = { TextButton(onClick = { viewModel.clearError() }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { viewModel.clearError() }) { Text(stringResource(R.string.ok)) } },
         )
     }
 
@@ -55,19 +57,19 @@ fun OnboardingScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Spacer(Modifier.height(32.dp))
         Image(
             painter = painterResource(R.drawable.logo_grilly),
-            contentDescription = "Free-Grilly",
+            contentDescription = null,
             modifier = Modifier
                 .size(100.dp)
                 .align(Alignment.CenterHorizontally),
         )
         Spacer(Modifier.height(12.dp))
-        Text("Free-Grilly", style = MaterialTheme.typography.headlineLarge, color = colors.emberOrange)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge, color = colors.accentText)
         Text(
             stringResource(R.string.onboarding_setup),
             style = MaterialTheme.typography.bodyMedium,
@@ -167,7 +169,7 @@ private fun CredentialsStep(
                 value = selectedSsid,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("WLAN-Netzwerk") },
+                label = { Text(stringResource(R.string.wifi_network_name)) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expandSsid) },
                 modifier = Modifier.menuAnchor().fillMaxWidth(),
             )
@@ -187,8 +189,14 @@ private fun CredentialsStep(
             label = { Text(stringResource(R.string.password)) },
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                IconButton(onClick = { showPassword = !showPassword }) {
-                    Icon(if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff, null)
+                IconButton(
+                    onClick = { showPassword = !showPassword },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(
+                        if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                        contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password),
+                    )
                 }
             },
             modifier = Modifier.fillMaxWidth(),
