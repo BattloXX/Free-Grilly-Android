@@ -5,9 +5,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -16,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.ui.theme.GrillyDimens
 
 @Composable
 internal fun ProbeTemperatureField(
@@ -86,11 +85,12 @@ private fun TemperatureStepButton(delta: Int, label: String, enabled: Boolean, o
         },
     ) {
         Icon(
-            if (delta < 0) Icons.Default.Remove else Icons.Default.Add,
+            painterResource(if (delta < 0) R.drawable.ic_minus else R.drawable.ic_plus),
             contentDescription = stringResource(
                 if (delta < 0) R.string.probe_temperature_decrease else R.string.probe_temperature_increase,
                 label,
             ),
+            modifier = Modifier.size(GrillyDimens.iconMd),
         )
     }
 }

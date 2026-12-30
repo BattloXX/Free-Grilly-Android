@@ -145,3 +145,7 @@ The debug APK will be at `app/build/outputs/apk/debug/`.
 The firmware exposes a local HTTP REST API. Details: [`docs/android_app.md`](https://github.com/BattloXX/free-grilly/blob/master/docs/android_app.md) in the firmware repo (Free-Grilly) and `docs/openapi.yaml` in the [Grilly+ repo](https://github.com/bardesss/grilly-plus).
 
 Internally the app talks to the device through `GrillyDeviceApi` with a `FreeGrillyApiAdapter` or `GrillyPlusApiAdapter`, chosen on connect from `/api/info`. Prepared but only active once the firmware reports it: cook sessions by firmware ID (`cook_session`), per-probe mute (`alarm_probe_mute`) and the SSE stream (`events`).
+
+## Icons
+
+The icons come from [Tabler Icons](https://tabler.io/icons) (MIT) and, for steak, drumstick and duck, [Lucide](https://lucide.dev) (ISC). Both use a 24 px grid with a 2 px stroke; the licences are in `app/src/main/assets/licenses`.

@@ -15,8 +15,8 @@ android {
         applicationId = "org.battlo.freegrilly"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.0.23"
+        versionCode = 24
+        versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_OWNER", "\"BattloXX\"")
         buildConfigField("String", "GITHUB_REPO", "\"Free-Grilly-Android\"")
@@ -84,7 +84,6 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.compose.material3.windowsizeclass)
-    implementation(libs.compose.material.icons.extended)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 

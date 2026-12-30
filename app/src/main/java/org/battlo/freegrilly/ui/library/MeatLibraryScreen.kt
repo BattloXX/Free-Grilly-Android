@@ -7,18 +7,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -33,7 +28,10 @@ import org.battlo.freegrilly.data.food.foodLanguage
 import org.battlo.freegrilly.data.food.foodTemperatures
 import org.battlo.freegrilly.data.food.libraryFoods
 import org.battlo.freegrilly.domain.TempUtils
+import org.battlo.freegrilly.ui.components.ButtonIcon
 import org.battlo.freegrilly.ui.components.CompactHeader
+import org.battlo.freegrilly.ui.components.IconBadge
+import org.battlo.freegrilly.ui.theme.GrillyDimens
 
 @Composable
 fun MeatLibraryScreen(
@@ -69,24 +67,48 @@ fun MeatLibraryScreen(
     )
 
     Column(Modifier.fillMaxSize()) {
-        CompactHeader(stringResource(R.string.meat_library), onBack = onBack)
+        CompactHeader(
+            stringResource(R.string.nav_library),
+            onBack = if (targetProbeId != null) onBack else null,
+            actions = {
+                TextButton(
+                    onClick = {
+                        editingKey = null
+                        editUnit = unit
+                        editing = true
+                    },
+                    enabled = unit != null,
+                ) {
+                    ButtonIcon(R.drawable.ic_plus)
+                    Text(stringResource(R.string.food_add))
+                }
+            },
+        )
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
+            leadingIcon = {
+                Icon(
+                    painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                    modifier = Modifier.size(GrillyDimens.iconMd),
+                )
+            },
+            trailingIcon = if (search.isNotEmpty()) {
+                {
+                    IconButton(onClick = { search = "" }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_x),
+                            contentDescription = stringResource(R.string.cancel),
+                            modifier = Modifier.size(GrillyDimens.iconMd),
+                        )
+                    }
+                }
+            } else null,
             label = { Text(stringResource(R.string.search)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        TextButton(
-            onClick = {
-                editingKey = null
-                editUnit = unit
-                editing = true
-            },
-            enabled = unit != null,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        ) { Text(stringResource(R.string.food_add)) }
 
         val library = foods
         val displayUnit = unit
@@ -114,6 +136,13 @@ fun MeatLibraryScreen(
                         selected = selectedCategory == null,
                         onClick = { selectedCategory = null },
                         label = { Text(stringResource(R.string.all)) },
+                        leadingIcon = {
+                            Icon(
+                                painterResource(R.drawable.ic_tools_kitchen_2),
+                                contentDescription = null,
+                                modifier = Modifier.size(GrillyDimens.iconSm),
+                            )
+                        },
                     )
                 }
                 items(categories.keys.toList()) { category ->
@@ -121,6 +150,13 @@ fun MeatLibraryScreen(
                         selected = selectedCategory == category,
                         onClick = { selectedCategory = category },
                         label = { Text(categories.getValue(category)) },
+                        leadingIcon = {
+                            Icon(
+                                painterResource(if (category == "custom") R.drawable.ic_star else foodCategoryIcon(category)),
+                                contentDescription = null,
+                                modifier = Modifier.size(GrillyDimens.iconSm),
+                            )
+                        },
                     )
                 }
             }
@@ -219,18 +255,24 @@ private fun FoodItemCard(
     onDelete: () -> Unit,
     onAssign: (Float) -> Unit,
 ) {
-    Card(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(food.icon, style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconBadge(foodIcon(food.id, food.category))
                 Column(Modifier.weight(1f)) {
                     Text(food.name, style = MaterialTheme.typography.titleMedium)
-                    Text(category, style = MaterialTheme.typography.bodySmall)
+                    Text(category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onFavorite) {
+                IconButton(onClick = onFavorite, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                     Icon(
-                        if (food.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        stringResource(if (food.favorite) R.string.food_unfavorite else R.string.food_favorite),
+                        painterResource(if (food.favorite) R.drawable.ic_heart_filled else R.drawable.ic_heart),
+                        contentDescription = stringResource(if (food.favorite) R.string.food_unfavorite else R.string.food_favorite),
+                        modifier = Modifier.size(GrillyDimens.iconMd),
+                        tint = if (food.favorite) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                     )
                 }
             }
@@ -255,6 +297,7 @@ private fun FoodItemCard(
                         }
                         if (canAssign) {
                             TextButton(onClick = { onAssign(targetC) }, enabled = !assigning) {
+                                ButtonIcon(R.drawable.ic_check)
                                 Text(stringResource(R.string.assign))
                             }
                         }
@@ -263,11 +306,19 @@ private fun FoodItemCard(
                 }
                 if (food.custom != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        IconButton(onClick = onEdit) {
-                            Icon(Icons.Default.Edit, stringResource(R.string.food_edit))
+                        IconButton(onClick = onEdit, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                            Icon(
+                                painterResource(R.drawable.ic_pencil),
+                                contentDescription = stringResource(R.string.food_edit),
+                                modifier = Modifier.size(GrillyDimens.iconMd),
+                            )
                         }
-                        IconButton(onClick = onDelete) {
-                            Icon(Icons.Default.Delete, stringResource(R.string.food_delete))
+                        IconButton(onClick = onDelete, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                            Icon(
+                                painterResource(R.drawable.ic_trash),
+                                contentDescription = stringResource(R.string.food_delete),
+                                modifier = Modifier.size(GrillyDimens.iconMd),
+                            )
                         }
                     }
                 }

@@ -5,8 +5,6 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +25,7 @@ import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.api.DeviceHost
 import org.battlo.freegrilly.data.api.models.WifiNetwork
 import org.battlo.freegrilly.data.device.model.DeviceIdentity
+import org.battlo.freegrilly.ui.components.ButtonIcon
 import org.battlo.freegrilly.ui.components.StepIndicator
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 
@@ -76,14 +75,20 @@ fun OnboardingScreen(
                 .align(Alignment.CenterHorizontally),
         )
         Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge, color = colors.accentText)
+        Text(
+            stringResource(R.string.app_name),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            style = MaterialTheme.typography.headlineLarge,
+            color = colors.accentText,
+        )
         Text(
             stringResource(R.string.onboarding_setup),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(24.dp))
-        StepIndicator(totalSteps = 5, currentStep = stepIndex)
+        StepIndicator(totalSteps = 5, currentStep = stepIndex, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(32.dp))
 
         when (val s = step) {
@@ -142,12 +147,17 @@ private fun ApConnectStep(loading: Boolean, onNext: () -> Unit, onDemo: () -> Un
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.open_wifi_settings)) }
+        ) {
+            ButtonIcon(R.drawable.ic_wifi)
+            Text(stringResource(R.string.open_wifi_settings))
+        }
         if (settingsUnavailable) Text(stringResource(R.string.system_settings_unavailable))
         Button(onClick = onNext, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            ButtonIcon(R.drawable.ic_check)
             Text(stringResource(R.string.connected_continue))
         }
         TextButton(onClick = onDemo, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            ButtonIcon(R.drawable.ic_player_play)
             Text(stringResource(R.string.use_demo_mode))
         }
     }
@@ -196,6 +206,7 @@ private fun CredentialsStep(
         if (networks.isNotEmpty()) {
             Box {
                 OutlinedButton(onClick = { expandSsid = true }) {
+                    ButtonIcon(R.drawable.ic_wifi)
                     Text(stringResource(R.string.onboarding_select_wifi))
                 }
                 DropdownMenu(expanded = expandSsid, onDismissRequest = { expandSsid = false }) {
@@ -211,7 +222,10 @@ private fun CredentialsStep(
                 }
             }
         } else {
-            OutlinedButton(onClick = onRescan) { Text(stringResource(R.string.onboarding_search_wifi_again)) }
+            OutlinedButton(onClick = onRescan) {
+                ButtonIcon(R.drawable.ic_refresh)
+                Text(stringResource(R.string.onboarding_search_wifi_again))
+            }
         }
         OutlinedTextField(
             value = input.ssid,
@@ -242,7 +256,7 @@ private fun CredentialsStep(
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }, modifier = Modifier.size(48.dp)) {
                         Icon(
-                            if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            painterResource(if (showPassword) R.drawable.ic_eye_off else R.drawable.ic_eye),
                             contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password),
                         )
                     }
@@ -286,6 +300,7 @@ private fun DiscoveryFailedStep(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.onboarding_error_device_not_found))
         Button(onClick = onRetry, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            ButtonIcon(R.drawable.ic_refresh)
             Text(stringResource(R.string.onboarding_search_again))
         }
         if (manualEntry) {
@@ -301,9 +316,13 @@ private fun DiscoveryFailedStep(
                 onClick = onConnect,
                 enabled = !loading && DeviceHost.normalize(host) != null,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.connect)) }
+            ) {
+                ButtonIcon(R.drawable.ic_plug_connected)
+                Text(stringResource(R.string.connect))
+            }
         } else {
             OutlinedButton(onClick = { manualEntry = true }, modifier = Modifier.fillMaxWidth()) {
+                ButtonIcon(R.drawable.ic_pencil)
                 Text(stringResource(R.string.manual_ip_title))
             }
         }

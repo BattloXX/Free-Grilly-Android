@@ -181,7 +181,7 @@ class CookingNotifications @Inject constructor(
             context, timer.token, acknowledge, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, AlarmController.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_thermometer)
+            .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(context.getString(R.string.timer_finished, timer.timer.name))
             .setContentIntent(openApp())
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -190,7 +190,7 @@ class CookingNotifications @Inject constructor(
             .setShowWhen(true)
             .setOngoing(true)
             .setSilent(!insistent)
-            .addAction(R.drawable.ic_thermometer, context.getString(R.string.alarm_action_acknowledge), action)
+            .addAction(R.drawable.ic_check, context.getString(R.string.alarm_action_acknowledge), action)
             .build()
         if (insistent) notification.flags = notification.flags or Notification.FLAG_INSISTENT
         post(timerTag, timer.token, notification)

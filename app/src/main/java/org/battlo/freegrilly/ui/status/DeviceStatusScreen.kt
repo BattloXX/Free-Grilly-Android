@@ -1,14 +1,14 @@
 package org.battlo.freegrilly.ui.status
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -16,6 +16,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.ui.components.CompactHeader
+import org.battlo.freegrilly.ui.components.SectionHeader
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,7 +35,7 @@ fun DeviceStatusScreen(
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { viewModel.refresh() }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.status_refresh))
+                        Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.status_refresh))
                     }
                 },
             )
@@ -59,7 +60,7 @@ fun DeviceStatusScreen(
                 DeviceStatusRow.Kind.FIRMWARE_VERSION, DeviceStatusRow.Kind.API_VERSION,
                 DeviceStatusRow.Kind.UUID, DeviceStatusRow.Kind.MDNS_HOSTNAME,
             ) }
-            StatusCard(stringResource(R.string.status_section_identity)) {
+            StatusCard(stringResource(R.string.status_section_identity), R.drawable.ic_grill) {
                 StatusRow(stringResource(R.string.status_state), state)
                 identityRows.forEach { StatusRow(statusLabel(it.kind), it.value) }
             }
@@ -67,7 +68,7 @@ fun DeviceStatusScreen(
             val networkRows = rows.filter { it.kind in setOf(
                 DeviceStatusRow.Kind.IP_ADDRESS, DeviceStatusRow.Kind.WIFI_CONNECTED, DeviceStatusRow.Kind.WIFI_RSSI,
             ) }
-            if (networkRows.isNotEmpty()) StatusCard(stringResource(R.string.status_section_network)) {
+            if (networkRows.isNotEmpty()) StatusCard(stringResource(R.string.status_section_network), R.drawable.ic_wifi) {
                 networkRows.forEach { StatusRow(statusLabel(it.kind), statusValue(it)) }
             }
 
@@ -75,7 +76,7 @@ fun DeviceStatusScreen(
                 DeviceStatusRow.Kind.BATTERY_PERCENT, DeviceStatusRow.Kind.BATTERY_VOLTAGE,
                 DeviceStatusRow.Kind.BATTERY_CHARGING,
             ) }
-            if (powerRows.isNotEmpty()) StatusCard(stringResource(R.string.status_section_power)) {
+            if (powerRows.isNotEmpty()) StatusCard(stringResource(R.string.status_section_power), R.drawable.ic_battery_3) {
                 powerRows.forEach { StatusRow(statusLabel(it.kind), statusValue(it)) }
             }
 
@@ -87,7 +88,7 @@ fun DeviceStatusScreen(
             ) }
             val crash = ui.crashReport
             if (diagnosticsRows.isNotEmpty() || crash != null) {
-                StatusCard(stringResource(R.string.status_section_diagnostics)) {
+                StatusCard(stringResource(R.string.status_section_diagnostics), R.drawable.ic_chart_line) {
                     diagnosticsRows.forEach { StatusRow(statusLabel(it.kind), statusValue(it)) }
                     if (crash != null) {
                         val value = when {
@@ -100,7 +101,7 @@ fun DeviceStatusScreen(
                 }
             }
 
-            StatusCard(stringResource(R.string.status_section_probes)) {
+            StatusCard(stringResource(R.string.status_section_probes), R.drawable.ic_thermometer) {
                 StatusRow(
                     stringResource(R.string.status_probes_connected),
                     if (ui.probesTotal > 0) "${ui.probesConnected} / ${ui.probesTotal}" else dash,
@@ -112,7 +113,7 @@ fun DeviceStatusScreen(
             }
 
             if (ui.capabilities.isNotEmpty()) {
-                StatusCard(stringResource(R.string.status_section_capabilities)) {
+                StatusCard(stringResource(R.string.status_section_capabilities), R.drawable.ic_list_check) {
                     Text(
                         ui.capabilities.joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
@@ -125,14 +126,10 @@ fun DeviceStatusScreen(
 }
 
 @Composable
-private fun StatusCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun StatusCard(title: String, @DrawableRes icon: Int, content: @Composable ColumnScope.() -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            SectionHeader(title, icon)
             content()
         }
     }

@@ -3,12 +3,11 @@ package org.battlo.freegrilly.ui.probedetail
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -29,10 +28,14 @@ import org.battlo.freegrilly.domain.probeTargetPresets
 import org.battlo.freegrilly.domain.stepProbeTemperature
 import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.ui.components.AlarmBanner
+import org.battlo.freegrilly.ui.components.ButtonIcon
 import org.battlo.freegrilly.ui.components.CompactHeader
+import org.battlo.freegrilly.ui.components.IconLabel
 import org.battlo.freegrilly.ui.components.TimerCountdown
+import org.battlo.freegrilly.ui.components.probeStatusIcon
 import org.battlo.freegrilly.ui.components.probeStatusLabel
 import org.battlo.freegrilly.ui.components.remainingTime
+import org.battlo.freegrilly.ui.theme.GrillyDimens
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import kotlin.math.roundToInt
 
@@ -74,8 +77,9 @@ fun ProbeDetailScreen(
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Icon(
-                        Icons.Default.DriveFileRenameOutline,
+                        painterResource(R.drawable.ic_pencil),
                         contentDescription = stringResource(R.string.rename_probe),
+                        modifier = Modifier.size(GrillyDimens.iconMd),
                     )
                 }
             },
@@ -117,17 +121,31 @@ fun ProbeDetailScreen(
                                 color = if (status == ProbeStatus.ALARM) colors.criticalRed else colors.tempDisplay,
                             )
                         }
-                        Text(label)
-                        if (threshold != null) Text(threshold)
-                        if (remaining != null) Text(remaining)
+                        IconLabel(
+                            label,
+                            if (!grillOnline || !p.connected) R.drawable.ic_plug_connected_x else probeStatusIcon(status),
+                            style = LocalTextStyle.current,
+                        )
+                        if (threshold != null) IconLabel(threshold, R.drawable.ic_target, style = LocalTextStyle.current)
+                        if (remaining != null) IconLabel(remaining, R.drawable.ic_hourglass, style = LocalTextStyle.current)
                     }
                 }
 
                 if (features.steps) {
-                    p.stepAlert?.let { Text(stringResource(R.string.step_now, it.action)) }
+                    p.stepAlert?.let {
+                        IconLabel(
+                            stringResource(R.string.step_now, it.action),
+                            R.drawable.ic_bell_ringing,
+                            style = LocalTextStyle.current,
+                        )
+                    }
                     p.nextStep?.let {
                         val degrees = TempUtils.displayTemp(it.temperatureC, unit).roundToInt()
-                        Text(stringResource(R.string.step_next, it.action, degrees, TempUtils.unitSymbol(unit)))
+                        IconLabel(
+                            stringResource(R.string.step_next, it.action, degrees, TempUtils.unitSymbol(unit)),
+                            R.drawable.ic_list_check,
+                            style = LocalTextStyle.current,
+                        )
                     }
                 }
                 if (features.timers) {
@@ -139,7 +157,11 @@ fun ProbeDetailScreen(
                 if (samples.isNotEmpty()) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.padding(16.dp)) {
-                            Text(stringResource(R.string.temperature_history), style = MaterialTheme.typography.titleSmall)
+                            IconLabel(
+                                stringResource(R.string.temperature_history),
+                                R.drawable.ic_chart_line,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
                             Spacer(Modifier.height(8.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 HistoryWindow.entries.forEach { w ->
@@ -161,13 +183,11 @@ fun ProbeDetailScreen(
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { alarmDraftProbe = p }) {
-                        Icon(Icons.Default.Edit, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
+                        ButtonIcon(R.drawable.ic_bell)
                         Text(stringResource(R.string.edit_alarm))
                     }
                     Button(onClick = { onOpenLibrary(probeId) }) {
-                        Icon(Icons.Default.MenuBook, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
+                        ButtonIcon(R.drawable.ic_tools_kitchen_2)
                         Text(stringResource(R.string.assign_food))
                     }
                 }
@@ -177,7 +197,10 @@ fun ProbeDetailScreen(
                     OutlinedButton(
                         enabled = grillOnline && deviceUnit != null,
                         onClick = { cookingDialogUnit = deviceUnit },
-                    ) { Text(stringResource(probeCookingTitle(canEditSteps, features.timers))) }
+                    ) {
+                        ButtonIcon(R.drawable.ic_list_check)
+                        Text(stringResource(probeCookingTitle(canEditSteps, features.timers)))
+                    }
                 }
 
                 if (supportsCalibration) {
@@ -189,6 +212,7 @@ fun ProbeDetailScreen(
                 }
                 if (supportsClearHistory) {
                     TextButton(onClick = { showClearHistoryDialog = true }) {
+                        ButtonIcon(R.drawable.ic_eraser)
                         Text(stringResource(R.string.clear_history))
                     }
                 }
@@ -222,7 +246,10 @@ fun ProbeDetailScreen(
                 Button(onClick = {
                     showClearHistoryDialog = false
                     viewModel.clearHistory()
-                }) { Text(stringResource(R.string.clear_history)) }
+                }) {
+                    ButtonIcon(R.drawable.ic_eraser)
+                    Text(stringResource(R.string.clear_history))
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryDialog = false }) { Text(stringResource(R.string.cancel)) }
@@ -347,6 +374,11 @@ private fun ProbeAlarmDialog(
                             AlarmMode.TARGET -> R.string.alarm_mode_target
                             AlarmMode.RANGE -> R.string.alarm_mode_range
                         }
+                        val icon = when (option) {
+                            AlarmMode.OFF -> R.drawable.ic_bell_off
+                            AlarmMode.TARGET -> R.drawable.ic_target
+                            AlarmMode.RANGE -> R.drawable.ic_arrows_vertical
+                        }
                         FilterChip(
                             selected = mode == option,
                             enabled = !saving,
@@ -357,6 +389,13 @@ private fun ProbeAlarmDialog(
                                 mode = option
                             },
                             label = { Text(stringResource(label)) },
+                            leadingIcon = {
+                                Icon(
+                                    painterResource(icon),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(GrillyDimens.iconSm),
+                                )
+                            },
                         )
                     }
                 }
@@ -444,17 +483,22 @@ private fun CalibrationCard(
     onSave: (Float) -> Unit,
 ) {
     var draftOffsetC by remember(offsetC) { mutableFloatStateOf(offsetC) }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
+            IconLabel(
                 stringResource(R.string.probe_calibration),
+                R.drawable.ic_adjustments,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Text(
                 stringResource(R.string.probe_calibration_description),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -462,7 +506,11 @@ private fun CalibrationCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 IconButton(onClick = { draftOffsetC -= 0.1f }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                    Icon(Icons.Default.Remove, contentDescription = stringResource(R.string.probe_calibration_decrease))
+                    Icon(
+                        painterResource(R.drawable.ic_minus),
+                        contentDescription = stringResource(R.string.probe_calibration_decrease),
+                        modifier = Modifier.size(GrillyDimens.iconMd),
+                    )
                 }
                 Text(
                     TempUtils.formatOffset(draftOffsetC, unit),
@@ -472,7 +520,11 @@ private fun CalibrationCard(
                     fontWeight = FontWeight.Bold,
                 )
                 IconButton(onClick = { draftOffsetC += 0.1f }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.probe_calibration_increase))
+                    Icon(
+                        painterResource(R.drawable.ic_plus),
+                        contentDescription = stringResource(R.string.probe_calibration_increase),
+                        modifier = Modifier.size(GrillyDimens.iconMd),
+                    )
                 }
             }
             Button(

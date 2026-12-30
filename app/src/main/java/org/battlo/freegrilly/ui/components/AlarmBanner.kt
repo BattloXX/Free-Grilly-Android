@@ -31,8 +31,9 @@ fun AlarmBanner(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         val context = LocalContext.current
-        Text(
+        IconLabel(
             text = stringResource(probeAlarmTitle(alarm.reason), alarm.probeName),
+            icon = R.drawable.ic_bell_ringing,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onError,
         )
@@ -54,6 +55,7 @@ fun AlarmBanner(
             modifier = Modifier.align(Alignment.End),
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onError),
         ) {
+            ButtonIcon(R.drawable.ic_check)
             Text(label)
         }
     }

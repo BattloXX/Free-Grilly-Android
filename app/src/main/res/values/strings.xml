@@ -78,7 +78,6 @@
     <string name="probe_calibration_increase">Offset um 0,1 erhöhen</string>
 
     <!-- Library -->
-    <string name="meat_library">Grillgut-Bibliothek</string>
     <string name="search">Suchen</string>
     <string name="all">Alle</string>
     <string name="assign">Zuweisen</string>
@@ -461,4 +460,5 @@
     <string name="widget_preview_time">Stand 18:32</string>
     <string name="widget_preview_probe">Sonde 1 · 54°C</string>
     <string name="widget_preview_target">Heizt auf · Ziel 62°C</string>
+    <string name="wifi_signal_percent">WLAN-Signal %1$d %%</string>
 </resources>

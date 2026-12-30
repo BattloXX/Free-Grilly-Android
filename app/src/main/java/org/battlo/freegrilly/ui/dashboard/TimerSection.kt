@@ -17,6 +17,8 @@ import org.battlo.freegrilly.domain.TrackedTimer
 import org.battlo.freegrilly.domain.timerMinutes
 import org.battlo.freegrilly.domain.validTimerName
 import org.battlo.freegrilly.service.TimerDisplay
+import org.battlo.freegrilly.ui.components.ButtonIcon
+import org.battlo.freegrilly.ui.components.IconLabel
 import org.battlo.freegrilly.ui.components.TimerCountdown
 
 @Composable
@@ -31,13 +33,16 @@ internal fun TimerSection(
     var selected by remember { mutableStateOf<TrackedTimer?>(null) }
     // Without timers only the button is needed, not a whole card.
     if (timers.running.isEmpty() && timers.occupiedSlots < MAX_TIMERS) {
-        OutlinedButton(onClick = { create = true }, enabled = online) { Text(stringResource(R.string.timer_add)) }
+        OutlinedButton(onClick = { create = true }, enabled = online) {
+            ButtonIcon(R.drawable.ic_stopwatch)
+            Text(stringResource(R.string.timer_add))
+        }
     } else Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.timers), style = MaterialTheme.typography.titleMedium)
+            IconLabel(stringResource(R.string.timers), R.drawable.ic_stopwatch, style = MaterialTheme.typography.titleMedium)
             timers.running.forEach { timer ->
                 val probeId = timer.timer.probeId
                 val label = if (probeId != null) {
@@ -48,12 +53,14 @@ internal fun TimerSection(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { TimerCountdown(timer, label) }
                     TextButton(onClick = { selected = timer }, enabled = online) {
+                        ButtonIcon(R.drawable.ic_player_stop)
                         Text(stringResource(R.string.timer_stop))
                     }
                 }
             }
             if (timers.occupiedSlots >= MAX_TIMERS) Text(stringResource(R.string.timer_limit))
             OutlinedButton(onClick = { create = true }, enabled = online && timers.occupiedSlots < MAX_TIMERS) {
+                ButtonIcon(R.drawable.ic_plus)
                 Text(stringResource(R.string.timer_add))
             }
         }
@@ -85,7 +92,10 @@ internal fun TimerSection(
                             }
                         }
                     },
-                ) { Text(stringResource(R.string.timer_stop)) }
+                ) {
+                    ButtonIcon(R.drawable.ic_player_stop)
+                    Text(stringResource(R.string.timer_stop))
+                }
             },
             dismissButton = {
                 TextButton(enabled = !saving, onClick = { selected = null }) { Text(stringResource(R.string.cancel)) }

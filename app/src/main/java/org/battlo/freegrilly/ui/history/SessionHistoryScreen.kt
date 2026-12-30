@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -26,15 +27,17 @@ import org.battlo.freegrilly.data.history.SessionProbeEntity
 import org.battlo.freegrilly.data.history.SessionSummary
 import org.battlo.freegrilly.data.history.canDeleteSession
 import org.battlo.freegrilly.domain.TempUtils
+import org.battlo.freegrilly.ui.components.ButtonIcon
 import org.battlo.freegrilly.ui.components.CompactHeader
+import org.battlo.freegrilly.ui.components.IconLabel
 import org.battlo.freegrilly.ui.probedetail.ProbeHistoryChart
+import org.battlo.freegrilly.ui.theme.GrillyDimens
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
 fun SessionHistoryScreen(
-    onBack: () -> Unit,
     viewModel: SessionHistoryViewModel = hiltViewModel(),
 ) {
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
@@ -45,7 +48,7 @@ fun SessionHistoryScreen(
     var expandedId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        CompactHeader(stringResource(R.string.nav_history), onBack = onBack)
+        CompactHeader(stringResource(R.string.nav_history))
         val rows = sessions
         val displayUnit = unit
         if (rows.isNullOrEmpty() || displayUnit == null) {
@@ -111,30 +114,49 @@ private fun SessionCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(date, style = MaterialTheme.typography.bodyMedium)
-            Text(
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Icon(
+                    painterResource(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    modifier = Modifier.size(GrillyDimens.iconMd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconLabel(date, R.drawable.ic_clock)
+            IconLabel(
                 session.deviceName.ifBlank { knownDeviceName.orEmpty() }
                     .ifBlank { stringResource(R.string.history_unknown_device) },
+                R.drawable.ic_grill,
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             MeasurementLabels(row.measurements, unit)
-            if (session.id == activeId) Text(stringResource(R.string.history_recording), style = MaterialTheme.typography.labelMedium)
+            if (session.id == activeId) {
+                IconLabel(
+                    stringResource(R.string.history_recording),
+                    R.drawable.ic_access_point,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
 
             if (expanded) {
                 SessionCharts(session.id, row.probes, unit, viewModel)
                 val note = session.note
                 if (!note.isNullOrBlank()) {
-                    Text(stringResource(R.string.history_note), style = MaterialTheme.typography.labelLarge)
+                    IconLabel(stringResource(R.string.history_note), R.drawable.ic_notes, style = MaterialTheme.typography.labelLarge)
                     Text(note, style = MaterialTheme.typography.bodyMedium)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!demo) {
                         TextButton(onClick = { editing = true }, enabled = !busy) {
+                            ButtonIcon(R.drawable.ic_pencil)
                             Text(stringResource(R.string.history_edit))
                         }
                         if (mayDelete) {
                             TextButton(onClick = { deleting = true }, enabled = !busy) {
+                                ButtonIcon(R.drawable.ic_trash)
                                 Text(stringResource(R.string.delete_item))
                             }
                         }
@@ -161,6 +183,7 @@ private fun SessionCard(
                             }
                         }
                     }, enabled = !busy && row.measurements.firstMs != null) {
+                        ButtonIcon(R.drawable.ic_share)
                         Text(stringResource(R.string.history_share))
                     }
                 }
