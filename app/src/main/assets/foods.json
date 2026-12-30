@@ -10,7 +10,7 @@
       { "level_de": "Medium Rare", "level_en": "Medium Rare", "target_c": 57, "min_c": 54 },
       { "level_de": "Medium", "level_en": "Medium", "target_c": 63, "min_c": 60 },
       { "level_de": "Medium Well", "level_en": "Medium Well", "target_c": 68, "min_c": 65 },
-      { "level_de": "Well Done", "level_en": "Well Done", "target_c": 74 }
+      { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 74 }
     ]
   },
   {
@@ -19,20 +19,22 @@
     "name_en": "Beef Brisket",
     "category": "beef",
     "icon": "🥩",
-    "recommendation": "Low & Slow bis zum Probe-Tender",
+    "recommendation": "Langsam garen, bis die Sonde leicht ins Fleisch gleitet.",
+    "recommendation_en": "Cook low and slow until the probe slides in easily.",
     "doneness": [
       { "level_de": "Fertig", "level_en": "Done", "target_c": 93, "min_c": 88 }
     ]
   },
   {
     "id": "beef_burger",
-    "name_de": "Rinderhackfleisch / Burger",
+    "name_de": "Rinderfaschiertes / Burger",
     "name_en": "Ground Beef / Burger",
     "category": "beef",
     "icon": "🍔",
-    "recommendation": "Sicherheitswert: kein Pink",
+    "recommendation": "Miss in der Mitte des Burgers.",
+    "recommendation_en": "Measure at the center of the burger.",
     "doneness": [
-      { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 71 }
+      { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 72 }
     ]
   },
   {
@@ -44,7 +46,7 @@
     "doneness": [
       { "level_de": "Medium Rare", "level_en": "Medium Rare", "target_c": 57 },
       { "level_de": "Medium", "level_en": "Medium", "target_c": 63 },
-      { "level_de": "Well Done", "level_en": "Well Done", "target_c": 74 }
+      { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 74 }
     ]
   },
   {
@@ -64,7 +66,8 @@
     "name_en": "Pork Ribs",
     "category": "pork",
     "icon": "🍖",
-    "recommendation": "Low & Slow für bestes Ergebnis",
+    "recommendation": "Gare die Rippchen langsam und miss zwischen den Knochen.",
+    "recommendation_en": "Cook the ribs slowly and measure between the bones.",
     "doneness": [
       { "level_de": "Fertig", "level_en": "Done", "target_c": 88, "min_c": 82 }
     ]
@@ -75,9 +78,10 @@
     "name_en": "Pork Shoulder / Pulled Pork",
     "category": "pork",
     "icon": "🍖",
-    "recommendation": "Für Pulled Pork bis ~95°C",
+    "recommendation": "Gare das Fleisch, bis es sich leicht zupfen lässt.",
+    "recommendation_en": "Cook until the meat pulls apart easily.",
     "doneness": [
-      { "level_de": "Sliceable", "level_en": "Sliceable", "target_c": 85 },
+      { "level_de": "Zum Aufschneiden", "level_en": "Sliceable", "target_c": 85 },
       { "level_de": "Pulled Pork", "level_en": "Pulled Pork", "target_c": 95, "min_c": 90 }
     ]
   },
@@ -98,10 +102,11 @@
     "name_en": "Chicken Breast",
     "category": "poultry",
     "icon": "🐔",
-    "recommendation": "Lebensmittelsicherheit: mind. 74°C",
+    "recommendation": "Miss an der dicksten Stelle der Brust.",
+    "recommendation_en": "Measure at the thickest part of the breast.",
     "doneness": [
-      { "level_de": "Sicher (saftig)", "level_en": "Safe (juicy)", "target_c": 74, "min_c": 71 },
-      { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 80 }
+      { "level_de": "Durchgegart (saftig)", "level_en": "Cooked through (juicy)", "target_c": 74 },
+      { "level_de": "Fester", "level_en": "Firmer", "target_c": 80 }
     ]
   },
   {
@@ -110,7 +115,8 @@
     "name_en": "Whole Chicken",
     "category": "poultry",
     "icon": "🐔",
-    "recommendation": "Temperatur an der dicksten Stelle der Keule messen",
+    "recommendation": "Miss in Brust und Keule, ohne den Knochen zu berühren.",
+    "recommendation_en": "Check the breast and thigh without touching bone.",
     "doneness": [
       { "level_de": "Fertig", "level_en": "Done", "target_c": 82 }
     ]
@@ -168,7 +174,7 @@
       { "level_de": "Rare", "level_en": "Rare", "target_c": 52 },
       { "level_de": "Medium Rare", "level_en": "Medium Rare", "target_c": 57 },
       { "level_de": "Medium", "level_en": "Medium", "target_c": 63 },
-      { "level_de": "Well Done", "level_en": "Well Done", "target_c": 71 }
+      { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 71 }
     ]
   },
   {
@@ -180,7 +186,7 @@
     "doneness": [
       { "level_de": "Medium Rare", "level_en": "Medium Rare", "target_c": 57 },
       { "level_de": "Medium", "level_en": "Medium", "target_c": 63 },
-      { "level_de": "Well Done", "level_en": "Well Done", "target_c": 74 }
+      { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 74 }
     ]
   },
   {
@@ -192,7 +198,7 @@
     "doneness": [
       { "level_de": "Medium Rare", "level_en": "Medium Rare", "target_c": 57 },
       { "level_de": "Medium", "level_en": "Medium", "target_c": 63 },
-      { "level_de": "Well Done", "level_en": "Well Done", "target_c": 71 }
+      { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 71 }
     ]
   },
   {
@@ -201,9 +207,214 @@
     "name_en": "Wild Boar",
     "category": "game",
     "icon": "🐗",
-    "recommendation": "Sicherheitshalber gut durchgegart",
+    "recommendation": "Gare Wildschwein vollständig durch.",
+    "recommendation_en": "Cook wild boar all the way through.",
     "doneness": [
       { "level_de": "Durchgegart", "level_en": "Well Done", "target_c": 71 }
+    ]
+  },
+  {
+    "id": "beef_tri_tip",
+    "name_de": "Bürgermeisterstück",
+    "name_en": "Tri-Tip",
+    "category": "beef",
+    "icon": "🥩",
+    "recommendation": "Lass das Fleisch drei Minuten ruhen und schneide quer zur Faser.",
+    "recommendation_en": "Rest for three minutes, then slice across the grain.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 63 }
+    ]
+  },
+  {
+    "id": "beef_short_ribs",
+    "name_de": "Rinderrippen",
+    "name_en": "Beef Short Ribs",
+    "category": "beef",
+    "icon": "🍖",
+    "recommendation": "Gare die Rippen langsam, bis die Sonde leicht hineingleitet.",
+    "recommendation_en": "Cook low and slow until the probe slides in easily.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 94 }
+    ]
+  },
+  {
+    "id": "veal_chop",
+    "name_de": "Kalbskotelett",
+    "name_en": "Veal Chop",
+    "category": "beef",
+    "icon": "🥩",
+    "recommendation": "Lass das Kotelett drei Minuten ruhen.",
+    "recommendation_en": "Rest the chop for three minutes.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 63 }
+    ]
+  },
+  {
+    "id": "pork_belly",
+    "name_de": "Schweinebauch",
+    "name_en": "Pork Belly",
+    "category": "pork",
+    "icon": "🐷",
+    "recommendation": "Gare den Bauch langsam, bis er weich ist.",
+    "recommendation_en": "Cook slowly until the pork belly is tender.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 90 }
+    ]
+  },
+  {
+    "id": "pork_brats",
+    "name_de": "Frische Bratwurst",
+    "name_en": "Fresh Bratwurst",
+    "category": "pork",
+    "icon": "🌭",
+    "recommendation": "Miss in der Mitte der Wurst.",
+    "recommendation_en": "Measure at the center of the sausage.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 72 }
+    ]
+  },
+  {
+    "id": "pork_meatballs",
+    "name_de": "Faschierte Laibchen",
+    "name_en": "Pork Patties",
+    "category": "pork",
+    "icon": "🍖",
+    "recommendation": "Miss in der Mitte des dicksten Laibchens.",
+    "recommendation_en": "Measure at the center of the thickest patty.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 72 }
+    ]
+  },
+  {
+    "id": "chicken_thigh",
+    "name_de": "Hähnchenkeule",
+    "name_en": "Chicken Thigh",
+    "category": "poultry",
+    "icon": "🐔",
+    "recommendation": "Miss an der dicksten Stelle, ohne den Knochen zu berühren.",
+    "recommendation_en": "Measure at the thickest point without touching bone.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 80 }
+    ]
+  },
+  {
+    "id": "chicken_wings",
+    "name_de": "Hähnchenflügel",
+    "name_en": "Chicken Wings",
+    "category": "poultry",
+    "icon": "🐔",
+    "recommendation": "Miss im dicksten Teil des Flügels.",
+    "recommendation_en": "Measure in the thickest part of the wing.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 78 }
+    ]
+  },
+  {
+    "id": "turkey_whole",
+    "name_de": "Ganze Pute",
+    "name_en": "Whole Turkey",
+    "category": "poultry",
+    "icon": "🦃",
+    "recommendation": "Miss in Brust und Keule. Auch eine Füllung muss durchgaren.",
+    "recommendation_en": "Check the breast and thigh. Any stuffing must also be cooked through.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 74 }
+    ]
+  },
+  {
+    "id": "turkey_burger",
+    "name_de": "Putenburger",
+    "name_en": "Turkey Burger",
+    "category": "poultry",
+    "icon": "🍔",
+    "recommendation": "Miss in der Mitte des Burgers.",
+    "recommendation_en": "Measure at the center of the burger.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 74 }
+    ]
+  },
+  {
+    "id": "duck_breast",
+    "name_de": "Entenbrust",
+    "name_en": "Duck Breast",
+    "category": "poultry",
+    "icon": "🦆",
+    "recommendation": "Miss an der dicksten Stelle der Brust.",
+    "recommendation_en": "Measure at the thickest part of the breast.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 74 }
+    ]
+  },
+  {
+    "id": "duck_leg",
+    "name_de": "Entenkeule",
+    "name_en": "Duck Leg",
+    "category": "poultry",
+    "icon": "🦆",
+    "recommendation": "Miss neben dem Knochen im dicksten Teil.",
+    "recommendation_en": "Measure next to the bone in the thickest part.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 82 }
+    ]
+  },
+  {
+    "id": "fish_cod",
+    "name_de": "Kabeljau",
+    "name_en": "Cod",
+    "category": "fish",
+    "icon": "🐟",
+    "recommendation": "Miss an der dicksten Stelle des Filets.",
+    "recommendation_en": "Measure at the thickest part of the fillet.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 63 }
+    ]
+  },
+  {
+    "id": "fish_trout",
+    "name_de": "Forelle",
+    "name_en": "Trout",
+    "category": "fish",
+    "icon": "🐟",
+    "recommendation": "Miss dicht an der Mittelgräte.",
+    "recommendation_en": "Measure close to the backbone.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 63 }
+    ]
+  },
+  {
+    "id": "fish_swordfish",
+    "name_de": "Schwertfischsteak",
+    "name_en": "Swordfish Steak",
+    "category": "fish",
+    "icon": "🐟",
+    "recommendation": "Führe die Sonde seitlich bis zur Mitte ein.",
+    "recommendation_en": "Insert the probe from the side to reach the center.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 63 }
+    ]
+  },
+  {
+    "id": "lamb_shank",
+    "name_de": "Lammstelze",
+    "name_en": "Lamb Shank",
+    "category": "lamb",
+    "icon": "🐑",
+    "recommendation": "Gare die Stelze langsam, bis das Fleisch weich ist.",
+    "recommendation_en": "Cook low and slow until the meat is tender.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 90 }
+    ]
+  },
+  {
+    "id": "lamb_burger",
+    "name_de": "Lammburger",
+    "name_en": "Lamb Burger",
+    "category": "lamb",
+    "icon": "🍔",
+    "recommendation": "Miss in der Mitte des Burgers.",
+    "recommendation_en": "Measure at the center of the burger.",
+    "doneness": [
+      { "level_de": "Fertig", "level_en": "Done", "target_c": 72 }
     ]
   }
 ]

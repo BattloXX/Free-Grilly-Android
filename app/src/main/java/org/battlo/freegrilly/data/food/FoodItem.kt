@@ -13,6 +13,7 @@ data class FoodItem(
     val cuts: List<String>? = null,
     val recommendation: String? = null,
     val doneness: List<DonenessLevel> = emptyList(),
+    @SerialName("recommendation_en") val recommendationEn: String? = null,
 )
 
 @Serializable

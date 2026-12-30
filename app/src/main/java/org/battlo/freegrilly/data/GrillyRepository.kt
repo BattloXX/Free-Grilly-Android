@@ -13,6 +13,8 @@ import org.battlo.freegrilly.data.device.model.DeviceSettings
 import org.battlo.freegrilly.data.history.CookSessionEntity
 import org.battlo.freegrilly.data.history.HistoryDao
 import org.battlo.freegrilly.data.history.SessionAction
+import org.battlo.freegrilly.data.history.SessionProbeEntity
+import org.battlo.freegrilly.data.history.canDeleteSession
 import org.battlo.freegrilly.data.history.decideSession
 import org.battlo.freegrilly.data.history.mergeHistorySeries
 import org.battlo.freegrilly.data.history.TempSample
@@ -50,6 +52,15 @@ class GrillyRepository @Inject constructor(
     private val _sessionIdFlow = MutableStateFlow<Long?>(null)
     val sessionIdFlow: StateFlow<Long?> = _sessionIdFlow.asStateFlow()
     @Volatile private var lastPersistMs = 0L
+
+    private data class RecordedMetadata(
+        val sessionId: Long,
+        val deviceName: String?,
+        val probes: List<SessionProbeEntity>,
+    )
+
+    // Accessed under pollMutex, like the durable sample writes.
+    private var recordedMetadata: RecordedMetadata? = null
     private val PERSIST_INTERVAL_MS = 10_000L
     // Resume the previous session (= same cook) instead of starting a new one if its last
     // sample is recent — so a cook survives app restarts and device reboots.
@@ -187,6 +198,7 @@ class GrillyRepository @Inject constructor(
                     progressStarts.clear()
                 }
                 lastPersistMs = 0L
+                recordedMetadata = null
                 currentSessionId = null
                 currentFirmwareSessionId = null
                 _sessionIdFlow.value = null
@@ -233,7 +245,11 @@ class GrillyRepository @Inject constructor(
      * (so a cook continues across app restarts / device reboots), otherwise creating a new one.
      * Returns (sessionId, isNew).
      */
-    private suspend fun ensureSession(deviceId: String, firmwareSessionId: String?): Pair<Long, Boolean> = sessionMutex.withLock {
+    private suspend fun ensureSession(
+        deviceId: String,
+        firmwareSessionId: String?,
+        deviceName: String,
+    ): Pair<Long, Boolean> = sessionMutex.withLock {
         val sessionId = currentSessionId
         val previousFirmwareSessionId = currentFirmwareSessionId
         if (sessionId != null && previousFirmwareSessionId == firmwareSessionId) {
@@ -257,14 +273,15 @@ class GrillyRepository @Inject constructor(
             SessionAction.RESUME_EXISTING -> (existingFirmware ?: latest)?.id ?: -1L
             SessionAction.CREATE_NEW -> runCatching {
                 historyDao.insertSession(CookSessionEntity(
-                    deviceId = deviceId, firmwareSessionId = firmwareSessionId, startedAt = now,
+                    deviceId = deviceId, deviceName = deviceName, firmwareSessionId = firmwareSessionId, startedAt = now,
                 ))
             }.onFailure { if (it is CancellationException) throw it }.getOrDefault(-1L)
         }
-        if (sessionId != null && decision.action != SessionAction.KEEP_CURRENT) {
-            synchronized(historyBuffers) { progressStarts.clear() }
+        if (sessionId != id) {
+            lastPersistMs = 0L
+            if (sessionId != null) synchronized(historyBuffers) { progressStarts.clear() }
         }
-        currentSessionId = id
+        currentSessionId = id.takeIf { it >= 0 }
         // A missing optional field must not erase a previously seen firmware id: if it returns
         // on a later poll we still need to detect a true id transition.
         if (firmwareSessionId != null) currentFirmwareSessionId = firmwareSessionId
@@ -277,7 +294,7 @@ class GrillyRepository @Inject constructor(
             // Obtain an optional firmware cook id before assigning imported samples. Current
             // firmware does not expose it, so this safely falls back to the legacy policy.
             val status = runCatching { deviceApiHolder.api.status() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-            val (sessionId, isNew) = ensureSession(deviceUuid, status?.cookSessionId)
+            val (sessionId, isNew) = ensureSession(deviceUuid, status?.cookSessionId, status?.name.orEmpty())
 
             if (!activeCapabilities.supports(Capabilities.HISTORY)) return
             val series = runCatching { deviceApiHolder.api.history() }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return
@@ -319,7 +336,7 @@ class GrillyRepository @Inject constructor(
         val now = System.currentTimeMillis()
         // Evaluate on every live poll so a future firmware cook-id transition cannot append
         // samples to the previous cook while waiting for the persistence interval.
-        ensureSession(deviceUuid, status.cookSessionId)
+        val (sid, _) = ensureSession(deviceUuid, status.cookSessionId, status.name)
 
         // RAM (every update) for the live cards.
         synchronized(historyBuffers) {
@@ -330,21 +347,41 @@ class GrillyRepository @Inject constructor(
             }
         }
 
+        if (sid < 0) return
+        val probes = status.probes.filter { it.connected }
+        val metadata = RecordedMetadata(
+            sid,
+            status.name.takeIf { it.isNotBlank() },
+            probes.map { probe ->
+                SessionProbeEntity(
+                    sid, probe.id, probe.name,
+                    probe.targetTemperatureC?.takeIf { it.isFinite() },
+                    probe.minimumTemperatureC?.takeIf { it.isFinite() },
+                )
+            }.sortedBy { it.probeId },
+        )
+        if (metadata != recordedMetadata) {
+            runCatching { historyDao.recordSessionMetadata(sid, metadata.deviceName, metadata.probes) }
+                .onSuccess { recordedMetadata = metadata }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Log.w(TAG, "Could not record session metadata", it)
+                }
+        }
+
         // Room (throttled) for the durable detail / whole-cook view.
         if (now - lastPersistMs >= PERSIST_INTERVAL_MS) {
             lastPersistMs = now
-            val sid = currentSessionId ?: ensureSession(deviceUuid, status.cookSessionId).first
-            if (sid >= 0) {
-                val samples = status.probes.filter { it.connected }.map {
-                    TempSampleEntity(
-                        sessionId = sid,
-                        probeId = it.resolvedId,
-                        tsMs = now,
-                        tempCx10 = (it.resolvedTemperature * 10f).roundToInt(),
-                    )
-                }
-                if (samples.isNotEmpty()) runCatching { historyDao.insertSamples(samples) }.onFailure { if (it is CancellationException) throw it }
+            val samples = probes.mapNotNull { probe ->
+                val temperature = probe.temperatureC?.takeIf { it.isFinite() } ?: return@mapNotNull null
+                TempSampleEntity(
+                    sessionId = sid,
+                    probeId = probe.id,
+                    tsMs = now,
+                    tempCx10 = (temperature * 10f).roundToInt(),
+                )
             }
+            if (samples.isNotEmpty()) runCatching { historyDao.insertSamples(samples) }.onFailure { if (it is CancellationException) throw it }
         }
     }
 
@@ -361,12 +398,25 @@ class GrillyRepository @Inject constructor(
 
     fun observeSessions() = historyDao.observeSessions()
 
-    suspend fun sessionProbeIds(sessionId: Long): List<Int> =
-        runCatching { historyDao.probeIdsForSession(sessionId) }.getOrDefault(emptyList())
+    fun observeSessionSamples(sessionId: Long) = historyDao.observeSessionSamples(sessionId)
 
-    suspend fun sessionSamples(sessionId: Long, probeId: Int): List<TempSample> =
-        runCatching { historyDao.samplesForProbe(sessionId, probeId) }.getOrDefault(emptyList())
-            .map { TempSample(it.tsMs, it.tempCx10 / 10f) }
+    suspend fun exportSession(sessionId: Long) = historyDao.exportSession(sessionId)
+
+    suspend fun editSession(sessionId: Long, title: String, note: String): Result<Unit> = runCatching {
+        pollMutex.withLock {
+            check(!isDemo.value)
+            check(historyDao.editSession(
+                sessionId, title.trim().ifBlank { null }, note.trim().ifBlank { null },
+            ) == 1)
+        }
+    }.onFailure { if (it is CancellationException) throw it }
+
+    suspend fun deleteSession(sessionId: Long): Result<Unit> = runCatching {
+        pollMutex.withLock {
+            check(canDeleteSession(sessionId, currentSessionId, isDemo.value))
+            check(historyDao.deleteSession(sessionId) == 1)
+        }
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun muteAlarm(probeId: Int? = null): Result<Unit> = runCatching {
         alarmController.acknowledge(probeId)
@@ -417,10 +467,17 @@ class GrillyRepository @Inject constructor(
     suspend fun getDeviceSettings() = runCatching { deviceApiHolder.api.settings() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     suspend fun clearHistory(probeId: Int): Result<Unit> = runCatching {
-        check(activeCapabilities.hasFlag(Capabilities.CLEAR_HISTORY))
         pollMutex.withLock {
+            check(!isDemo.value && activeCapabilities.hasFlag(Capabilities.CLEAR_HISTORY))
             deviceApiHolder.api.clearHistory(probeId)
-            synchronized(historyBuffers) { progressStarts -= probeId }
+            withContext(NonCancellable) {
+                synchronized(historyBuffers) {
+                    progressStarts -= probeId
+                    historyBuffers -= probeId
+                }
+                currentSessionId?.let { historyDao.deleteProbeSamples(it, probeId) }
+            }
+            currentCoroutineContext().ensureActive()
         }
     }.onFailure { if (it is CancellationException) throw it }
 

@@ -78,7 +78,7 @@
             android:name=".receiver.AlarmMuteReceiver"
             android:exported="false" />
 
-        <!-- FileProvider for sharing downloaded APK with the package installer -->
+        <!-- Shares APK updates and session CSV files -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

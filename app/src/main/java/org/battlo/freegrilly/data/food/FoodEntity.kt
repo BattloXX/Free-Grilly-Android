@@ -10,8 +10,8 @@ data class FoodEntity(
     val nameEn: String,
     val category: String,
     val icon: String = "🍖",
-    val targetC: Int,
-    val minC: Int? = null,
+    val targetC: Float,
+    val minC: Float? = null,
     val isFavorite: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
 )

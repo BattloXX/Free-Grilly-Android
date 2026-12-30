@@ -20,4 +20,6 @@ data class CookSessionEntity(
     val firmwareSessionId: String? = null,
     val startedAt: Long,
     val endedAt: Long? = null,
+    val title: String? = null,
+    val note: String? = null,
 )
