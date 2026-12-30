@@ -26,7 +26,7 @@ class GrillyDeviceApiHolder @Inject constructor(
         selectForFirmware(
             device.firmwareName.ifBlank { if (device.firmwareVariant == FirmwareVariant.GRILLY_PLUS) "grilly-plus" else "" },
         )
-        (selected as? RetrofitGrillyDeviceApi)?.adoptIdentity(device.identity())
+        (selected as? RetrofitGrillyDeviceApi)?.adoptIdentity(device.savedIdentity())
     }
 
     /** Captures the current adapter and its identity; the returned function puts both back. */

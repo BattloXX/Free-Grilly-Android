@@ -56,10 +56,9 @@ private fun DeviceInfo.identity() = DeviceIdentity(
     apiVersion = apiVersion, capabilities = Capabilities.normalize(capabilities),
 )
 
-internal fun KnownDevice.identity() = DeviceIdentity(
-    uuid = uuid, name = name, hostname = mdnsHostname,
-    firmwareName = firmwareName, firmwareVersion = firmwareVersion,
-    apiVersion = apiVersion, capabilities = Capabilities.normalize(capabilities),
+/** Name, version and UUID stay blank: a saved value would hide the live one from the status. */
+internal fun KnownDevice.savedIdentity() = DeviceIdentity(
+    firmwareName = firmwareName, apiVersion = apiVersion, capabilities = Capabilities.normalize(capabilities),
 )
 
 internal fun GrillStatusResponse.state(identity: DeviceIdentity) = GrillState(
