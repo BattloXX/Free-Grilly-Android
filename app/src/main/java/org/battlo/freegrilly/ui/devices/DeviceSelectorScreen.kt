@@ -6,16 +6,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.NetworkWifi
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Router
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -24,7 +20,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.KnownDevice
+import org.battlo.freegrilly.ui.components.ButtonIcon
 import org.battlo.freegrilly.ui.components.CompactHeader
+import org.battlo.freegrilly.ui.components.IconBadge
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import org.battlo.freegrilly.util.Permissions
 import java.text.DateFormat
@@ -116,7 +114,7 @@ fun DeviceSelectorScreen(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(Icons.Default.NetworkWifi, contentDescription = stringResource(R.string.scan_devices))
+                        Icon(painterResource(R.drawable.ic_wifi), contentDescription = stringResource(R.string.scan_devices))
                     }
                     SmallFloatingActionButton(
                         onClick = {
@@ -126,7 +124,7 @@ fun DeviceSelectorScreen(
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.manual_ip_title))
+                        Icon(painterResource(R.drawable.ic_pencil), contentDescription = stringResource(R.string.manual_ip_title))
                     }
                 }
                 FloatingActionButton(
@@ -135,7 +133,7 @@ fun DeviceSelectorScreen(
                     contentColor = colors.onEmberOrange,
                 ) {
                     Icon(
-                        Icons.Default.Add,
+                        painterResource(if (showScanFab) R.drawable.ic_x else R.drawable.ic_plus),
                         contentDescription = stringResource(if (showScanFab) R.string.close_device_options else R.string.add_device),
                     )
                 }
@@ -177,6 +175,7 @@ fun DeviceSelectorScreen(
                         Text(stringResource(R.string.device_scan_empty))
                     }
                     TextButton(onClick = startScan, enabled = connectingUuid == null) {
+                        ButtonIcon(R.drawable.ic_refresh)
                         Text(stringResource(R.string.device_scan_again))
                     }
                 }
@@ -219,6 +218,7 @@ fun DeviceSelectorScreen(
                     enabled = connectingUuid == null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    ButtonIcon(R.drawable.ic_plus)
                     Text(stringResource(R.string.add_new_device))
                 }
             }
@@ -226,6 +226,7 @@ fun DeviceSelectorScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeviceCard(
     device: KnownDevice,
@@ -255,26 +256,45 @@ private fun DeviceCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(R.drawable.ic_grill)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(device.name, style = MaterialTheme.typography.titleMedium)
-                    FirmwareBadge(device = device)
+                    Text(
+                        device.ip,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    device.ip,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (!isConnecting) {
+                    IconButton(
+                        onClick = { showDeleteConfirm = true },
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_trash),
+                            contentDescription = stringResource(R.string.remove_device_named, device.name),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FirmwareBadge(device = device)
+                if (device.firmwareVersion.isNotBlank()) {
+                    Text(
+                        "FW ${device.firmwareVersion}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (device.lastSeen > 0L) {
                     Text(
                         stringResource(
@@ -286,41 +306,20 @@ private fun DeviceCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (device.firmwareVersion.isNotBlank()) {
-                    Text(
-                        "FW ${device.firmwareVersion}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
-
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (isConnecting) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                } else {
-                    Button(
-                        onClick = onConnect,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.emberOrange,
-                            contentColor = colors.onEmberOrange,
-                        ),
-                    ) {
-                        Text(stringResource(if (isSelected) R.string.device_selected else R.string.connect))
-                    }
-                    IconButton(
-                        onClick = { showDeleteConfirm = true },
-                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = stringResource(R.string.remove_device_named, device.name),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            if (isConnecting) {
+                CircularProgressIndicator(Modifier.align(Alignment.End).size(24.dp), strokeWidth = 2.dp)
+            } else {
+                Button(
+                    onClick = onConnect,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.emberOrange,
+                        contentColor = colors.onEmberOrange,
+                    ),
+                ) {
+                    ButtonIcon(if (isSelected) R.drawable.ic_check else R.drawable.ic_plug_connected)
+                    Text(stringResource(if (isSelected) R.string.device_selected else R.string.connect))
                 }
             }
         }
@@ -336,18 +335,14 @@ private fun DiscoveredDeviceCard(
     val colors = LocalGrillyColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Default.Router,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 12.dp),
-            )
+            IconBadge(R.drawable.ic_grill)
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(device.name, style = MaterialTheme.typography.titleMedium)
                 Text(

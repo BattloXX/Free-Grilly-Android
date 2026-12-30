@@ -150,11 +150,10 @@ fun MainScreen(
                 )
             }
             composable(Screen.History.route) {
-                SessionHistoryScreen(onBack = { navController.popBackStack() })
+                SessionHistoryScreen()
             }
             composable(Screen.Settings.route) {
                 SettingsScreen(
-                    onBack = { navController.popBackStack() },
                     onNavigateToOnboarding = { navController.navigate(Screen.Onboarding.route) },
                     onExitDemo = {
                         navController.navigate(Screen.DeviceSelector.route) {

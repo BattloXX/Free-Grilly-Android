@@ -78,7 +78,6 @@
     <string name="probe_calibration_increase">Increase offset by 0.1</string>
 
     <!-- Library -->
-    <string name="meat_library">Food Library</string>
     <string name="search">Search</string>
     <string name="all">All</string>
     <string name="assign">Assign</string>

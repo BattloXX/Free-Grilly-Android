@@ -78,7 +78,6 @@
     <string name="probe_calibration_increase">Offset um 0,1 erhöhen</string>
 
     <!-- Library -->
-    <string name="meat_library">Grillgut-Bibliothek</string>
     <string name="search">Suchen</string>
     <string name="all">Alle</string>
     <string name="assign">Zuweisen</string>

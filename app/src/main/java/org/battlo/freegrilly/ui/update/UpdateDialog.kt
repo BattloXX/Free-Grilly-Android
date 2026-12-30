@@ -4,18 +4,18 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.InstallMobile
-import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.ui.components.ButtonIcon
+import org.battlo.freegrilly.ui.components.IconLabel
+import org.battlo.freegrilly.ui.components.SectionHeader
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 
 @Composable
@@ -31,11 +31,7 @@ fun UpdateSection(
     val context = LocalContext.current
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.settings_updates),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        SectionHeader(stringResource(R.string.settings_updates), R.drawable.ic_device_mobile)
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -53,6 +49,7 @@ fun UpdateSection(
                     onClick = onCheckUpdate,
                     enabled = state !is UpdateState.Downloading,
                 ) {
+                    ButtonIcon(R.drawable.ic_refresh)
                     Text(stringResource(R.string.check_for_update))
                 }
             }
@@ -64,8 +61,9 @@ fun UpdateSection(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.small,
                 ) {
-                    Text(
-                        stringResource(R.string.up_to_date),
+                    IconLabel(
+                        text = stringResource(R.string.up_to_date),
+                        icon = R.drawable.ic_circle_check,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -114,19 +112,21 @@ fun UpdateSection(
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange, contentColor = colors.onEmberOrange),
                             ) {
-                                Icon(Icons.Default.Download, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
+                                ButtonIcon(R.drawable.ic_download)
                                 Text(stringResource(R.string.download_update) + sizeMb)
                             }
                             if (state.info.releasePageUrl.isNotBlank()) {
-                                IconButton(onClick = {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(state.info.releasePageUrl)).apply {
-                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                        }
-                                    )
-                                }) {
-                                    Icon(Icons.Default.OpenInBrowser, null)
+                                IconButton(
+                                    onClick = {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(state.info.releasePageUrl)).apply {
+                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_external_link), contentDescription = stringResource(R.string.firmware_release_page))
                                 }
                             }
                         }
@@ -135,7 +135,7 @@ fun UpdateSection(
             }
 
             is UpdateState.Downloading -> {
-                Card {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -174,8 +174,7 @@ fun UpdateSection(
                             onClick = { onInstall(state.downloadId) },
                             colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange, contentColor = colors.onEmberOrange),
                         ) {
-                            Icon(Icons.Default.InstallMobile, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
+                            ButtonIcon(R.drawable.ic_device_mobile_down)
                             Text(stringResource(R.string.install))
                         }
                     }
@@ -193,8 +192,9 @@ fun UpdateSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            stringResource(state.messageRes),
+                        IconLabel(
+                            text = stringResource(state.messageRes),
+                            icon = R.drawable.ic_alert_circle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f),

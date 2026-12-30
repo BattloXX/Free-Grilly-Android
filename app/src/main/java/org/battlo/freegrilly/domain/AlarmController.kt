@@ -161,7 +161,7 @@ class AlarmController @Inject constructor(
         )
         val reason = alarm.reason
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_thermometer)
+            .setSmallIcon(R.drawable.ic_bell_ringing)
             .setContentTitle(context.getString(probeAlarmTitle(reason), probe.name))
             .setContentText(context.probeAlarmText(probe, reason, unit))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -173,8 +173,8 @@ class AlarmController @Inject constructor(
             .setAutoCancel(false)
             .setOngoing(true)
             .setSilent(!insistent)
-            .addAction(R.drawable.ic_thermometer, context.getString(R.string.alarm_action_acknowledge), mutePi)
-            .addAction(R.drawable.ic_thermometer, context.getString(R.string.alarm_action_open), pi)
+            .addAction(R.drawable.ic_check, context.getString(R.string.alarm_action_acknowledge), mutePi)
+            .addAction(R.drawable.ic_external_link, context.getString(R.string.alarm_action_open), pi)
             .build()
         if (insistent) notification.flags = notification.flags or Notification.FLAG_INSISTENT
         notificationManager.notify(PROBE_NOTIFICATION_TAG, probe.id, notification)
@@ -250,7 +250,7 @@ class AlarmController @Inject constructor(
             .setContentText(text ?: context.getString(R.string.foreground_notification_text))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openApp(FOREGROUND_NOTIFICATION_ID))
-            .addAction(R.drawable.ic_thermometer, context.getString(R.string.monitor_action_stop), stopPi)
+            .addAction(R.drawable.ic_player_stop, context.getString(R.string.monitor_action_stop), stopPi)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .build()

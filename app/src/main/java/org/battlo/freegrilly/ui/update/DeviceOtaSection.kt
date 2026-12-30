@@ -8,15 +8,13 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -29,7 +27,9 @@ import org.battlo.freegrilly.data.update.FirmwareOffer
 import org.battlo.freegrilly.data.update.FirmwareUpdateState
 import org.battlo.freegrilly.data.update.FirmwareUpdateState.Step
 import org.battlo.freegrilly.data.update.firmwareReleaseText
-import org.battlo.freegrilly.ui.theme.LocalGrillyColors
+import org.battlo.freegrilly.ui.components.ButtonIcon
+import org.battlo.freegrilly.ui.components.IconLabel
+import org.battlo.freegrilly.ui.components.SectionHeader
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -64,25 +64,15 @@ fun DeviceOtaSection(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Default.SystemUpdate, contentDescription = null,
-                tint = LocalGrillyColors.current.accentText, modifier = Modifier.padding(end = 8.dp),
-            )
-            Text(
-                stringResource(R.string.settings_device_ota),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        SectionHeader(stringResource(R.string.settings_device_ota), R.drawable.ic_cpu)
 
         when (current) {
             FirmwareUpdateState.Checking -> Text(stringResource(R.string.checking_firmware))
-            FirmwareUpdateState.UpToDate -> Text(stringResource(R.string.firmware_up_to_date))
+            FirmwareUpdateState.UpToDate -> IconLabel(stringResource(R.string.firmware_up_to_date), R.drawable.ic_circle_check)
             is FirmwareUpdateState.Running -> FirmwareProgress(current)
-            is FirmwareUpdateState.Done -> Text(stringResource(R.string.firmware_confirmed, current.version))
+            is FirmwareUpdateState.Done -> IconLabel(stringResource(R.string.firmware_confirmed, current.version), R.drawable.ic_circle_check)
             is FirmwareUpdateState.Pending -> {
-                Text(stringResource(R.string.firmware_pending))
+                IconLabel(stringResource(R.string.firmware_pending), R.drawable.ic_clock)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { updates.retryConfirmation(current) }) {
                         Text(stringResource(R.string.firmware_check_again))
@@ -93,9 +83,10 @@ fun DeviceOtaSection(
                 }
             }
             is FirmwareUpdateState.Error -> {
-                Text(
-                    if (current.detail == null) stringResource(current.message)
+                IconLabel(
+                    text = if (current.detail == null) stringResource(current.message)
                     else stringResource(R.string.firmware_rejected_detail, current.detail),
+                    icon = R.drawable.ic_alert_triangle,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
@@ -137,6 +128,7 @@ fun DeviceOtaSection(
                 FirmwareOfferCard(offer, enabled = !busy, onUpdate = { updates.prepare(offer) })
             }
             TextButton(onClick = { updates.checkNow() }, enabled = !busy) {
+                ButtonIcon(R.drawable.ic_refresh)
                 Text(stringResource(R.string.check_firmware_update))
             }
         }
@@ -172,7 +164,7 @@ private fun FirmwareOfferCard(offer: FirmwareOffer, enabled: Boolean, onUpdate: 
     val info = offer.info
     val uriHandler = LocalUriHandler.current
     var showNotes by remember(offer) { mutableStateOf(false) }
-    Card {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -181,14 +173,18 @@ private fun FirmwareOfferCard(offer: FirmwareOffer, enabled: Boolean, onUpdate: 
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (info.releasePageUrl.isNotEmpty()) {
-                    IconButton(onClick = { uriHandler.openUri(info.releasePageUrl) }) {
-                        Icon(Icons.Default.OpenInBrowser, contentDescription = stringResource(R.string.firmware_release_page))
+                    IconButton(
+                        onClick = { uriHandler.openUri(info.releasePageUrl) },
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_external_link), contentDescription = stringResource(R.string.firmware_release_page))
                     }
                 }
             }
             Text(stringResource(R.string.current_firmware_version, info.currentDeviceVersion))
             if (info.releaseNotes.isNotBlank()) {
                 TextButton(onClick = { showNotes = !showNotes }) {
+                    ButtonIcon(if (showNotes) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down)
                     Text(stringResource(if (showNotes) R.string.firmware_hide_notes else R.string.firmware_show_notes))
                 }
                 if (showNotes) {
@@ -197,6 +193,7 @@ private fun FirmwareOfferCard(offer: FirmwareOffer, enabled: Boolean, onUpdate: 
                 }
             }
             Button(onClick = onUpdate, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                ButtonIcon(R.drawable.ic_download)
                 Text(stringResource(R.string.firmware_update_now))
             }
         }

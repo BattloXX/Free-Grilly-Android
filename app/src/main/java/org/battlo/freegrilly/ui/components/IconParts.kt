@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -24,10 +25,14 @@ import androidx.compose.ui.unit.dp
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.ui.theme.GrillyDimens
 
+/** [GrillyDimens.iconSm] at the normal font size, grows with the text next to it. */
+@Composable
+private fun textIconSize() = GrillyDimens.iconSm * LocalDensity.current.fontScale.coerceIn(1f, 2f)
+
 /** Leading icon of a button, with the gap to its text. The text names the action, so the icon stays silent. */
 @Composable
 fun ButtonIcon(@DrawableRes icon: Int) {
-    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(GrillyDimens.iconSm))
+    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(textIconSize()))
     Spacer(Modifier.width(GrillyDimens.spaceSm))
 }
 
@@ -41,7 +46,7 @@ fun IconLabel(
     color: Color = LocalContentColor.current,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(GrillyDimens.iconSm), tint = color)
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(textIconSize()), tint = color)
         Spacer(Modifier.width(GrillyDimens.spaceSm))
         Text(text, style = style, color = color)
     }

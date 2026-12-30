@@ -1,7 +1,7 @@
 package org.battlo.freegrilly.ui.components
 
 import android.os.SystemClock
-import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -30,5 +30,9 @@ fun TimerCountdown(timer: TrackedTimer, label: String) {
     val time = if (seconds >= 3600) {
         stringResource(R.string.timer_hms, seconds / 3600, seconds / 60 % 60, seconds % 60)
     } else stringResource(R.string.timer_ms, seconds / 60, seconds % 60)
-    Text(stringResource(R.string.timer_remaining, label, time))
+    IconLabel(
+        stringResource(R.string.timer_remaining, label, time),
+        R.drawable.ic_hourglass,
+        style = LocalTextStyle.current,
+    )
 }

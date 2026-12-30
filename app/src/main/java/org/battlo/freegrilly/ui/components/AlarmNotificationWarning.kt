@@ -44,8 +44,9 @@ fun AlarmNotificationWarning() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
         ) {
             Column(Modifier.padding(12.dp)) {
-                Text(
+                IconLabel(
                     stringResource(R.string.alarm_notifications_blocked),
+                    R.drawable.ic_bell_off,
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Button(onClick = {
@@ -56,6 +57,7 @@ fun AlarmNotificationWarning() {
                         }
                     })
                 }) {
+                    ButtonIcon(R.drawable.ic_settings)
                     Text(stringResource(R.string.alarm_notification_settings))
                 }
             }

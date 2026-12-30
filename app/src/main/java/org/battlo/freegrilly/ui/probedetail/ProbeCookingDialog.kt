@@ -23,6 +23,7 @@ import org.battlo.freegrilly.domain.parseCookStep
 import org.battlo.freegrilly.domain.restMinutes
 import org.battlo.freegrilly.domain.validStepAction
 import org.battlo.freegrilly.domain.validStepTemperature
+import org.battlo.freegrilly.ui.components.ButtonIcon
 
 internal fun probeCookingTitle(showSteps: Boolean, showRest: Boolean): Int = when {
     showSteps && showRest -> R.string.probe_cooking
@@ -120,6 +121,7 @@ internal fun ProbeCookingDialog(
                                 },
                             )
                             TextButton(onClick = { rows.removeAt(index) }, enabled = !saving) {
+                                ButtonIcon(R.drawable.ic_trash)
                                 Text(stringResource(R.string.step_remove))
                             }
                         }
@@ -128,7 +130,10 @@ internal fun ProbeCookingDialog(
                                 enabled = !saving,
                                 onClick = { rows.add(StepInput(wrap, (target - if (unit == "fahrenheit") 35 else 20)
                                     .toInt().coerceAtLeast(1).toString())) },
-                            ) { Text(stringResource(R.string.step_add)) }
+                            ) {
+                                ButtonIcon(R.drawable.ic_plus)
+                                Text(stringResource(R.string.step_add))
+                            }
                         }
                     }
                     if (showRest) {

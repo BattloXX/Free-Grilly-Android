@@ -9,22 +9,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
-import org.battlo.freegrilly.service.titleResource
 import org.battlo.freegrilly.data.AppTheme
+import org.battlo.freegrilly.domain.CookingNoticeKind
+import org.battlo.freegrilly.service.titleResource
 import org.battlo.freegrilly.ui.components.AlarmNotificationWarning
+import org.battlo.freegrilly.ui.components.ButtonIcon
 import org.battlo.freegrilly.ui.components.CompactHeader
+import org.battlo.freegrilly.ui.components.IconLabel
+import org.battlo.freegrilly.ui.components.LinkRow
+import org.battlo.freegrilly.ui.components.SectionHeader
+import org.battlo.freegrilly.ui.components.SwitchRow
+import org.battlo.freegrilly.ui.theme.GrillyDimens
 import org.battlo.freegrilly.ui.update.DeviceOtaSection
 import org.battlo.freegrilly.ui.update.UpdateSection
 import org.battlo.freegrilly.ui.update.UpdateViewModel
@@ -32,7 +37,6 @@ import org.battlo.freegrilly.ui.update.UpdateViewModel
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 fun SettingsScreen(
-    onBack: () -> Unit,
     onNavigateToOnboarding: () -> Unit,
     onExitDemo: () -> Unit,
     onNavigateToStatus: () -> Unit = {},
@@ -58,7 +62,7 @@ fun SettingsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        CompactHeader(stringResource(R.string.nav_settings), onBack = onBack)
+        CompactHeader(stringResource(R.string.nav_settings))
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -66,11 +70,7 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                stringResource(R.string.settings_unit),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            SectionHeader(stringResource(R.string.settings_unit), R.drawable.ic_temperature)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = unit == "celcius",
@@ -86,11 +86,7 @@ fun SettingsScreen(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-            Text(
-                stringResource(R.string.settings_language),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            SectionHeader(stringResource(R.string.settings_language), R.drawable.ic_language)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // MainActivity is an AppCompatActivity, so AppCompat recreates it automatically
                 // once setApplicationLocales() is called — no manual recreate() needed here.
@@ -113,11 +109,7 @@ fun SettingsScreen(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-            Text(
-                stringResource(R.string.settings_theme),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            SectionHeader(stringResource(R.string.settings_theme), R.drawable.ic_palette)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppTheme.entries.forEach { option ->
                     val label = when (option) {
@@ -125,49 +117,44 @@ fun SettingsScreen(
                         AppTheme.LIGHT -> R.string.theme_light
                         AppTheme.DARK -> R.string.theme_dark
                     }
+                    val icon = when (option) {
+                        AppTheme.SYSTEM -> R.drawable.ic_device_mobile
+                        AppTheme.LIGHT -> R.drawable.ic_sun
+                        AppTheme.DARK -> R.drawable.ic_moon
+                    }
                     FilterChip(
                         selected = theme == option,
                         onClick = { viewModel.setTheme(option) },
                         label = { Text(stringResource(label)) },
+                        leadingIcon = {
+                            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(GrillyDimens.iconSm))
+                        },
                     )
                 }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-            Text(
-                stringResource(R.string.settings_device),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            SectionHeader(stringResource(R.string.settings_device), R.drawable.ic_grill)
 
             if (isDemoMode) {
-                Card {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.demo_mode_active))
                         Button(onClick = { viewModel.exitDemoMode(onExitDemo) }) {
+                            ButtonIcon(R.drawable.ic_door_exit)
                             Text(stringResource(R.string.exit_demo_mode))
                         }
                     }
                 }
             } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.settings_background_monitoring))
-                        Text(
-                            stringResource(R.string.settings_background_monitoring_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = backgroundMonitoring,
-                        onCheckedChange = { viewModel.setBackgroundMonitoring(it) },
-                    )
-                }
+                SwitchRow(
+                    title = stringResource(R.string.settings_background_monitoring),
+                    checked = backgroundMonitoring,
+                    onCheckedChange = { viewModel.setBackgroundMonitoring(it) },
+                    icon = R.drawable.ic_access_point,
+                    description = stringResource(R.string.settings_background_monitoring_desc),
+                )
                 Text(
                     stringResource(R.string.settings_phone_alarms_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -175,73 +162,51 @@ fun SettingsScreen(
                 )
                 if (backgroundMonitoring) BatteryOptimizationWarning()
                 AlarmNotificationWarning()
-                OutlinedButton(
+                LinkRow(
+                    title = stringResource(R.string.settings_device_status),
                     onClick = onNavigateToStatus,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.settings_device_status)) }
+                    icon = R.drawable.ic_info_circle,
+                )
                 // Connect to a Grilly already on the Wi-Fi (mDNS scan / manual IP) — the
                 // DeviceSelector handles both. This is the path for adopting an existing device
                 // without going through AP re-provisioning.
-                OutlinedButton(
+                LinkRow(
+                    title = stringResource(R.string.connect_existing_device),
                     onClick = onNavigateToDeviceSelector,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.connect_existing_device)) }
-                OutlinedButton(
+                    icon = R.drawable.ic_switch_horizontal,
+                )
+                LinkRow(
+                    title = stringResource(R.string.add_new_device),
                     onClick = onNavigateToOnboarding,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.add_new_device)) }
+                    icon = R.drawable.ic_plus,
+                )
             }
 
             if (!isDemoMode) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text(
-                    stringResource(R.string.cooking_notices),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                SectionHeader(stringResource(R.string.cooking_notices), R.drawable.ic_bell)
                 supportedNotices.forEach { kind ->
-                    val label = stringResource(kind.titleResource())
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f))
-                        Switch(
-                            checked = kind !in disabledNotices,
-                            onCheckedChange = { viewModel.setCookingNotice(kind, it) },
-                            modifier = Modifier.semantics { contentDescription = label },
-                        )
-                    }
+                    SwitchRow(
+                        title = stringResource(kind.titleResource()),
+                        checked = kind !in disabledNotices,
+                        onCheckedChange = { viewModel.setCookingNotice(kind, it) },
+                        icon = cookingNoticeIcon(kind),
+                    )
                 }
             }
 
             // §8 — Power-saving (only visible when device declares power_saving capability)
             if (supportsPowerSaving) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text(
-                    stringResource(R.string.settings_power_saving),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                SectionHeader(stringResource(R.string.settings_power_saving), R.drawable.ic_leaf)
+                SwitchRow(
+                    title = stringResource(R.string.power_saving_label),
+                    checked = powerSaving ?: false,
+                    onCheckedChange = { viewModel.setPowerSaving(it) },
+                    icon = R.drawable.ic_wifi,
+                    description = stringResource(R.string.power_saving_desc),
+                    enabled = powerSaving != null && !savingPower,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.power_saving_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            stringResource(R.string.power_saving_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = powerSaving ?: false,
-                        onCheckedChange = { viewModel.setPowerSaving(it) },
-                        enabled = powerSaving != null && !savingPower,
-                    )
-                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -264,6 +229,14 @@ fun SettingsScreen(
     }
 }
 
+private fun cookingNoticeIcon(kind: CookingNoticeKind): Int = when (kind) {
+    CookingNoticeKind.ALMOST_READY -> R.drawable.ic_bell
+    CookingNoticeKind.STALLED -> R.drawable.ic_chart_line
+    CookingNoticeKind.LID_OPEN -> R.drawable.ic_flame
+    CookingNoticeKind.BATTERY -> R.drawable.ic_battery_1
+    CookingNoticeKind.AUTO_OFF -> R.drawable.ic_clock
+    CookingNoticeKind.UNPLUGGED -> R.drawable.ic_plug_connected_x
+}
 
 @Composable
 private fun BatteryOptimizationWarning() {
@@ -277,9 +250,13 @@ private fun BatteryOptimizationWarning() {
         optimized = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == false
     }
     if (optimized) {
-        Card {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.monitor_battery_optimization_hint))
+                IconLabel(
+                    text = stringResource(R.string.monitor_battery_optimization_hint),
+                    icon = R.drawable.ic_alert_triangle,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 OutlinedButton(onClick = {
                     try {
                         context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))

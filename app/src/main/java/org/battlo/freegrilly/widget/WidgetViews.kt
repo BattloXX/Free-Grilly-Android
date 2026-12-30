@@ -13,6 +13,7 @@ import android.widget.RemoteViews
 import org.battlo.freegrilly.MainActivity
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.domain.ProbeStatus
+import org.battlo.freegrilly.ui.components.probeStatusIcon
 import java.util.Date
 
 internal class WidgetViews(private val context: Context) {
@@ -115,5 +116,8 @@ internal class WidgetViews(private val context: Context) {
         setTextViewText(R.id.widget_probe_status, context.getString(label))
         if (Build.VERSION.SDK_INT >= 31) setColorStateList(R.id.widget_probe_status, "setTextColor", color)
         else setTextColor(R.id.widget_probe_status, context.getColor(color))
+        setImageViewResource(R.id.widget_probe_status_icon, probeStatusIcon(row.status))
+        if (Build.VERSION.SDK_INT >= 31) setColorStateList(R.id.widget_probe_status_icon, "setImageTintList", color)
+        else setInt(R.id.widget_probe_status_icon, "setColorFilter", context.getColor(color))
     }
 }
