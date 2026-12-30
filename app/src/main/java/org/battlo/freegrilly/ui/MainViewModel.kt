@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
+import org.battlo.freegrilly.data.update.FirmwareUpdateCoordinator
 import org.battlo.freegrilly.service.MonitoringController
 import javax.inject.Inject
 
@@ -21,6 +22,7 @@ class MainViewModel @Inject constructor(
     private val repository: GrillyRepository,
     private val monitoringController: MonitoringController,
     val userMessages: UserMessages,
+    val firmwareUpdates: FirmwareUpdateCoordinator,
 ) : ViewModel() {
 
     // Resolve the start destination once so selection changes keep the current navigation graph.

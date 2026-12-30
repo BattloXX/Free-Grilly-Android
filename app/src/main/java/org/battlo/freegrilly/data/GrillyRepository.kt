@@ -79,6 +79,10 @@ class GrillyRepository @Inject constructor(
     val statusFlow: StateFlow<GrillyUiState> = _statusFlow.asStateFlow()
 
     private val pollMutex = Mutex()
+    val firmwareTransfer = MutableStateFlow(false)
+
+    internal suspend fun <T> betweenPolls(request: suspend () -> T): T = pollMutex.withLock { request() }
+
     private var pollingJob: Job? = null
     private var pollingPaused = true
     private var activeDeviceUuid: String? = null
@@ -112,6 +116,7 @@ class GrillyRepository @Inject constructor(
                             alarmController.onReading(status.probes, status.temperatureUnit, demo)
                             _statusFlow.value = if (demo) GrillyUiState.Demo(status) else GrillyUiState.Connected(
                                 status = status,
+                                deviceUuid = checkNotNull(deviceUuid),
                                 history = synchronized(historyBuffers) { historyBuffers.mapValues { it.value.toList() } },
                             )
                         }

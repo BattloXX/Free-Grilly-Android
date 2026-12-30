@@ -20,4 +20,5 @@ data class GitHubAsset(
     @SerialName("browser_download_url") val downloadUrl: String = "",
     @SerialName("content_type") val contentType: String = "",
     @SerialName("size") val size: Long = 0L,
+    val digest: String? = null,
 )

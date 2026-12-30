@@ -33,7 +33,7 @@ fun DeviceStatusScreen(
                 title = { Text(stringResource(R.string.status_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.status_back))
                     }
                 },
                 actions = {
@@ -89,9 +89,18 @@ fun DeviceStatusScreen(
                 DeviceStatusRow.Kind.LAST_RESET_REASON, DeviceStatusRow.Kind.LAST_OFF_REASON,
                 DeviceStatusRow.Kind.UPTIME,
             ) }
-            if (diagnosticsRows.isNotEmpty()) {
+            val crash = ui.crashReport
+            if (diagnosticsRows.isNotEmpty() || crash != null) {
                 StatusCard(stringResource(R.string.status_section_diagnostics)) {
                     diagnosticsRows.forEach { StatusRow(statusLabel(it.kind), statusValue(it)) }
+                    if (crash != null) {
+                        val value = when {
+                            !crash.crash -> stringResource(R.string.status_crash_none)
+                            crash.task.isBlank() -> stringResource(R.string.status_crash_time_unknown)
+                            else -> stringResource(R.string.status_crash_task, crash.task)
+                        }
+                        StatusRow(stringResource(R.string.status_last_crash), value)
+                    }
                 }
             }
 
@@ -193,13 +202,15 @@ private fun statusValue(row: DeviceStatusRow): String = when (row.kind) {
 /** Localized label for a firmware `last_reset_reason` code, or null when unknown/blank. */
 @Composable
 private fun resetReasonText(code: String): String? = when (code) {
-    "poweron" -> stringResource(R.string.reset_poweron)
-    "deepsleep" -> stringResource(R.string.reset_deepsleep)
+    "poweron", "power_on" -> stringResource(R.string.reset_poweron)
+    "deepsleep", "deep_sleep_wake" -> stringResource(R.string.reset_deepsleep)
     "brownout" -> stringResource(R.string.reset_brownout)
     "panic" -> stringResource(R.string.reset_panic)
-    "int_wdt", "task_wdt", "wdt" -> stringResource(R.string.reset_watchdog)
-    "sw" -> stringResource(R.string.reset_sw)
+    "int_wdt", "task_wdt", "wdt", "interrupt_watchdog", "task_watchdog", "watchdog" -> stringResource(R.string.reset_watchdog)
+    "sw", "software" -> stringResource(R.string.reset_sw)
     "factory_reset" -> stringResource(R.string.reset_factory_reset)
+    "external" -> stringResource(R.string.reset_external)
+    "unknown" -> stringResource(R.string.reset_unknown)
     "" -> null
     // Unknown/other codes: show the raw value rather than hiding it (still useful info).
     else -> code

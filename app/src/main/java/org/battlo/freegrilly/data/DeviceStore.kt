@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.IOException
+import org.battlo.freegrilly.data.update.DeviceFirmwareInfo
+import org.battlo.freegrilly.data.update.firmwareCheckDue
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -63,6 +65,46 @@ class DeviceStore @Inject constructor(
             val raw = prefs[KEY_KNOWN_DEVICES] ?: return@map emptyList()
             runCatching { Json.decodeFromString<List<KnownDevice>>(raw) }.getOrDefault(emptyList())
         }
+
+    suspend fun claimFirmwareCheck(uuid: String, now: Long): Boolean {
+        val key = longPreferencesKey("firmware_check_" + uuid)
+        var claimed = false
+        dataStore.edit { prefs ->
+            claimed = firmwareCheckDue(prefs[key], now)
+            if (claimed) prefs[key] = now
+        }
+        return claimed
+    }
+
+    private fun firmwareOfferKey(uuid: String) = stringPreferencesKey("firmware_offer_" + uuid)
+
+    fun firmwareOffer(uuid: String): Flow<DeviceFirmwareInfo?> = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { prefs ->
+            prefs[firmwareOfferKey(uuid)]?.let { raw ->
+                runCatching { Json.decodeFromString<DeviceFirmwareInfo>(raw) }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrNull()
+            }
+        }
+
+    suspend fun saveFirmwareOffer(uuid: String, info: DeviceFirmwareInfo?) {
+        val key = firmwareOfferKey(uuid)
+        dataStore.edit { prefs ->
+            if (info == null) prefs.remove(key) else prefs[key] = Json.encodeToString(info)
+        }
+    }
+
+    private fun dismissedFirmwareKey(uuid: String, version: String) =
+        booleanPreferencesKey("firmware_dismissed_${uuid}_${version}")
+
+    fun isFirmwareDismissed(uuid: String, version: String): Flow<Boolean> =
+        dataStore.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+            .map { it[dismissedFirmwareKey(uuid, version)] == true }
+
+    suspend fun dismissFirmware(uuid: String, version: String) {
+        dataStore.edit { it[dismissedFirmwareKey(uuid, version)] = true }
+    }
 
     suspend fun saveAndSelectDevice(device: KnownDevice) {
         dataStore.edit { prefs ->

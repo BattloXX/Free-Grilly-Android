@@ -3,7 +3,7 @@ package org.battlo.freegrilly.data.api
 import android.content.Context
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
-import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.api.models.*
 import javax.inject.Inject
@@ -141,9 +141,11 @@ class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService
     )
 
     // §8 — OTA stub (demo: always returns success, no real upload)
-    override suspend fun uploadFirmware(firmware: MultipartBody.Part) = Unit
+    override suspend fun getCrash() = CrashReport(crash = false)
+
+    override suspend fun uploadFirmware(firmware: RequestBody) = Unit
 
     override suspend fun patchGrillyPlusProbes(probes: List<GrillyPlusProbePatch>) = Unit
 
-    override suspend fun uploadGrillyPlusFirmware(updateHeader: String, authorization: String?, firmware: MultipartBody.Part) = Unit
+    override suspend fun uploadGrillyPlusFirmware(updateHeader: String, authorization: String?, firmware: RequestBody) = Unit
 }

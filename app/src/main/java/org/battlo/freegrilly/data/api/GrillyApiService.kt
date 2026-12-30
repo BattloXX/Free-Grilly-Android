@@ -1,5 +1,5 @@
 package org.battlo.freegrilly.data.api
-import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import org.battlo.freegrilly.data.api.models.*
 import retrofit2.http.*
 
@@ -47,6 +47,9 @@ interface GrillyApiService {
     @GET("/api/info")
     suspend fun getInfo(): DeviceInfo
 
+    @GET("/api/crash")
+    suspend fun getCrash(): CrashReport
+
     @GET("/api/wifiscan")
     suspend fun getWifiNetworks(): List<WifiNetwork>
 
@@ -55,15 +58,13 @@ interface GrillyApiService {
      * Only called when the device reports the `ota` capability.
      * The multipart part must be named "firmware" and contain the .bin file bytes.
      */
-    @Multipart
     @PUT("/update")
-    suspend fun uploadFirmware(@Part firmware: MultipartBody.Part)
+    suspend fun uploadFirmware(@Body firmware: RequestBody)
 
-    @Multipart
     @POST("/api/update")
     suspend fun uploadGrillyPlusFirmware(
         @Header("X-Grilly-Update") updateHeader: String = "1",
         @Header("Authorization") authorization: String? = null,
-        @Part firmware: MultipartBody.Part,
+        @Body firmware: RequestBody,
     )
 }

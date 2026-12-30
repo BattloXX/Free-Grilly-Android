@@ -8,6 +8,7 @@ sealed interface GrillyUiState {
     data class Connected(
         val status: GrillState,
         val history: Map<Int, List<Float>>,
+        val deviceUuid: String,
     ) : GrillyUiState
     object Disconnected : GrillyUiState
     data class Demo(val status: GrillState? = null) : GrillyUiState

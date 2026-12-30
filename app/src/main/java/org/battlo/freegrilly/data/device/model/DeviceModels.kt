@@ -50,6 +50,7 @@ data class GrillState(
     val cookSessionId: String? = null,
     val probes: List<Probe> = emptyList(),
     val diagnostics: Diagnostics = Diagnostics(),
+    val timerActive: Boolean = false,
 ) {
     val name get() = identity.name
     val batteryMillivolts get() = diagnostics.batteryMillivolts ?: 0

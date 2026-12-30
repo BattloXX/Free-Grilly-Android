@@ -24,6 +24,7 @@ import org.battlo.freegrilly.data.api.GrillyApiService
 import org.battlo.freegrilly.data.api.models.DeviceInfo
 import org.battlo.freegrilly.data.api.models.GrillStatusResponse
 import org.battlo.freegrilly.data.device.GrillyDeviceApiHolder
+import org.battlo.freegrilly.data.device.RetrofitGrillyDeviceApi
 import org.battlo.freegrilly.service.MonitoringController
 import org.battlo.freegrilly.util.Permissions
 import javax.inject.Inject
@@ -51,6 +52,7 @@ class DeviceConnector @Inject constructor(
 ) {
     private val TAG = "DeviceConnector"
     private val connectionMutex = Mutex()
+    private val firmwareDiscovery by lazy { NsdDiscovery(context) }
     @Volatile private var pendingReconnect: Job? = null
 
     /**
@@ -75,6 +77,66 @@ class DeviceConnector @Inject constructor(
     suspend fun connect(device: KnownDevice): ConnectResult {
         cancelReconnect()
         return connectLocked(device, restoreOnLaunch = false)
+    }
+
+    internal suspend fun <T> withSelectedDeviceRequest(uuid: String, request: suspend () -> T): T? =
+        connectionMutex.withLock {
+            if (!isSelectedDevice(uuid)) return@withLock null
+            repository.betweenPolls(request)
+        }
+
+    private suspend fun isSelectedDevice(uuid: String): Boolean =
+        !repository.isDemo.value && deviceStore.selectedDeviceUuid.first() == uuid
+
+    internal suspend fun <T> withFirmwareConnection(
+        uuid: String,
+        operation: suspend FirmwareConnection.() -> T,
+    ): T? = connectionMutex.withLock {
+        if (!isSelectedDevice(uuid) || !repository.activeCapabilities.hasFlag(Capabilities.OTA)) return@withLock null
+        val device = deviceStore.knownDevices.first().firstOrNull { it.uuid == uuid } ?: return@withLock null
+        val originalHost = baseUrlInterceptor.currentHost.value
+        val connection = FirmwareConnection(device)
+        repository.firmwareTransfer.value = true
+        try {
+            repository.pauseForConnectionChange(clearAlarms = false, resetHistory = false)
+            connection.operation()
+        } finally {
+            baseUrlInterceptor.currentHost.value = connection.verifiedHost ?: originalHost
+            repository.resumeConnection(demo = false, deviceUuid = uuid)
+            if (!monitoringController.isRunning.value) repository.onBackgroundMonitoringStopped()
+            repository.firmwareTransfer.value = false
+        }
+    }
+
+    /** All requests run under the connection lock, including rediscovery after reboot. */
+    internal inner class FirmwareConnection(private val device: KnownDevice) {
+        var verifiedHost: String? = null
+            private set
+
+        suspend fun reconnect(): DeviceInfo? {
+            var response: DeviceInfo? = null
+            this@DeviceConnector.reconnect(device.copy(ip = baseUrlInterceptor.currentHost.value), firmwareDiscovery) { candidate ->
+                baseUrlInterceptor.currentHost.value = candidate.ip
+                response = firmwareInfo()
+                if (response != null) verifiedHost = candidate.ip
+                response != null
+            }
+            return response
+        }
+
+        suspend fun firmwareInfo(): DeviceInfo? = requestInfo()?.takeIf {
+            it.resolvedUuid == device.uuid && it.resolvedFirmwareVersion.isNotBlank()
+        }
+
+        suspend fun confirm(info: DeviceInfo) {
+            require(info.resolvedUuid == device.uuid)
+            val updated = enrich(device.copy(ip = baseUrlInterceptor.currentHost.value), info)
+            verifiedHost = updated.ip
+            selectAdapter(updated)
+            (deviceApiHolder.api as? RetrofitGrillyDeviceApi)?.acceptInfo(info)
+            repository.setCapabilities(updated.capabilities)
+            deviceStore.saveAndSelectDevice(updated)
+        }
     }
 
     private suspend fun connectLocked(device: KnownDevice, restoreOnLaunch: Boolean): ConnectResult =
@@ -196,13 +258,20 @@ class DeviceConnector @Inject constructor(
         }
     }
 
-    private suspend fun connectKnownDevice(device: KnownDevice): ConnectResult {
-        if (DeviceHost.isValid(device.ip) && verifyAndSave(device)) return ConnectResult(true)
+    private suspend fun connectKnownDevice(device: KnownDevice): ConnectResult =
+        reconnect(device) { verifyAndSave(it, savedByHost = device.uuid == device.ip) }
+
+    private suspend fun reconnect(
+        device: KnownDevice,
+        discovery: NsdDiscovery = nsdDiscovery,
+        verify: suspend (KnownDevice) -> Boolean,
+    ): ConnectResult {
+        if (DeviceHost.isValid(device.ip) && verify(device)) return ConnectResult(true)
 
         // A saved hostname can still resolve after DHCP changes the device IP.
         val mdnsHost = device.mdnsHostname.takeIf { it.isNotBlank() }
             ?.let { if (it.endsWith(".local")) it else "$it.local" }
-        if (mdnsHost != null && DeviceHost.isValid(mdnsHost) && verifyAndSave(device.copy(ip = mdnsHost), savedByHost = device.uuid == device.ip)) {
+        if (mdnsHost != null && DeviceHost.isValid(mdnsHost) && verify(device.copy(ip = mdnsHost))) {
             return ConnectResult(true)
         }
 
@@ -218,16 +287,16 @@ class DeviceConnector @Inject constructor(
         }
 
         Log.d(TAG, "Fast/hostname path failed for ${device.name}; starting mDNS re-discovery")
-        nsdDiscovery.startDiscovery(includeOriginal = true, targetUuid = device.uuid)
+        discovery.startDiscovery(includeOriginal = true, targetUuid = device.uuid)
         val found = try {
             withTimeoutOrNull(15_000) {
-                nsdDiscovery.state.filterIsInstance<DiscoveryState.Found>().first()
+                discovery.state.filterIsInstance<DiscoveryState.Found>().first()
             }
         } finally {
-            nsdDiscovery.stopDiscovery()
+            discovery.stopDiscovery()
         }
 
-        if (found != null && verifyAndSave(device.copy(ip = found.ip), savedByHost = device.uuid == device.ip)) return ConnectResult(true)
+        if (found != null && verify(device.copy(ip = found.ip))) return ConnectResult(true)
         return ConnectResult(false, R.string.connection_device_not_found)
     }
 

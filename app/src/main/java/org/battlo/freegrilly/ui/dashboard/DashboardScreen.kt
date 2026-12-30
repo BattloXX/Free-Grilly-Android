@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.ui.components.AlarmBanner
+import org.battlo.freegrilly.data.update.FirmwareUpdateCoordinator
 import org.battlo.freegrilly.ui.components.AlarmNotificationWarning
 import org.battlo.freegrilly.ui.components.BatteryBadge
 import org.battlo.freegrilly.ui.components.ProbeCard
@@ -29,6 +30,8 @@ import org.battlo.freegrilly.ui.components.ProbeCard
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
+    firmwareUpdates: FirmwareUpdateCoordinator,
+    onNavigateToSettings: () -> Unit,
     onProbeClick: (Int) -> Unit,
     onNavigateToOnboarding: () -> Unit,
     /** §8 — In-app device switch: navigate to device selector to choose a different device. */
@@ -41,6 +44,7 @@ fun DashboardScreen(
     val unit by viewModel.unit.collectAsStateWithLifecycle()
 
     val alarms by viewModel.unacknowledgedAlarms.collectAsStateWithLifecycle()
+    val firmware by firmwareUpdates.dashboardOffer.collectAsStateWithLifecycle(initialValue = null)
 
     Column(Modifier.fillMaxSize()) {
         if (uiState !is GrillyUiState.Demo) AlarmNotificationWarning()
@@ -49,6 +53,19 @@ fun DashboardScreen(
                 Column(Modifier.heightIn(max = maxHeight / 2).verticalScroll(rememberScrollState())) {
                     alarms.values.forEach { alarm ->
                         AlarmBanner(alarm, unit = unit, onMute = { viewModel.muteAlarm(alarm.probeId) })
+                    }
+                }
+            }
+        }
+        firmware?.takeIf { (uiState as? GrillyUiState.Connected)?.deviceUuid == it.uuid }?.let { offer ->
+            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(stringResource(R.string.firmware_available, offer.info.version))
+                    Row {
+                        TextButton(onClick = onNavigateToSettings) { Text(stringResource(R.string.firmware_view)) }
+                        TextButton(onClick = { firmwareUpdates.dismissOffer(offer) }) {
+                            Text(stringResource(R.string.firmware_later))
+                        }
                     }
                 }
             }

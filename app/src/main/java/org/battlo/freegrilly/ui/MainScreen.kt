@@ -12,6 +12,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import org.battlo.freegrilly.ui.components.AdaptiveScaffold
+import org.battlo.freegrilly.data.update.FirmwareUpdateCoordinator
 import org.battlo.freegrilly.ui.dashboard.DashboardScreen
 import org.battlo.freegrilly.ui.devices.DeviceSelectorScreen
 import org.battlo.freegrilly.ui.history.SessionHistoryScreen
@@ -49,6 +50,7 @@ fun MainScreen(
     windowSizeClass: WindowSizeClass,
     startDestination: String,
     userMessages: UserMessages,
+    firmwareUpdates: FirmwareUpdateCoordinator,
 ) {
     val navController = rememberNavController()
     val snackbarState = remember { SnackbarHostState() }
@@ -107,6 +109,8 @@ fun MainScreen(
             }
             composable(Screen.Dashboard.route) {
                 DashboardScreen(
+                    firmwareUpdates = firmwareUpdates,
+                    onNavigateToSettings = { navigate(Screen.Settings.route) },
                     onProbeClick = { navController.navigate(Screen.ProbeDetail.createRoute(it)) },
                     onNavigateToOnboarding = {
                         navController.navigate(Screen.Onboarding.route) {

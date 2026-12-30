@@ -11,7 +11,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody
+import okio.BufferedSink
+import okio.source
 import org.battlo.freegrilly.data.Capabilities
 import org.battlo.freegrilly.data.api.FakeGrillyApi
 import org.battlo.freegrilly.data.api.GrillyApiService
@@ -40,7 +42,7 @@ private fun DeviceInfo.identity() = DeviceIdentity(
     apiVersion = apiVersion, capabilities = Capabilities.normalize(capabilities),
 )
 
-private fun GrillStatusResponse.state(identity: DeviceIdentity) = GrillState(
+internal fun GrillStatusResponse.state(identity: DeviceIdentity) = GrillState(
     identity = identity.copy(
         uuid = identity.uuid.ifBlank { resolvedUuid }, name = identity.name.ifBlank { name },
         hostname = identity.hostname.ifBlank { resolvedHostname },
@@ -51,7 +53,8 @@ private fun GrillStatusResponse.state(identity: DeviceIdentity) = GrillState(
     batteryCharging = batteryCharging,
     wifiConnected = wifiConnected,
     wifiSignalDbm = wifiSignal,
-    alarmActive = isAlarmSounding,
+    alarmActive = isAlarmSounding || alarmTimers != 0,
+    timerActive = timers.any { !it.done },
     cookSessionId = resolvedCookSessionId,
     probes = probes.map { it.probe(temperatureUnit) },
     diagnostics = Diagnostics(
@@ -78,9 +81,35 @@ private fun ApiDeviceSettings.deviceSettings() = DeviceSettings(
     screenTimeoutMinutes = screenTimeoutMinutes, powerSaving = powerSaving,
 )
 
-private fun File.firmwarePart(): MultipartBody.Part = MultipartBody.Part.createFormData(
-    "firmware", name, asRequestBody("application/octet-stream".toMediaType()),
-)
+private fun File.firmwareBody(onBytesWritten: (Long) -> Unit): RequestBody {
+    val image = object : RequestBody() {
+        override fun contentType() = "application/octet-stream".toMediaType()
+        override fun contentLength() = length()
+
+        override fun writeTo(sink: BufferedSink) {
+            source().use { input ->
+                var written = 0L
+                while (true) {
+                    val count = input.read(sink.buffer, 8192)
+                    if (count == -1L) break
+                    sink.emitCompleteSegments()
+                    written += count
+                    onBytesWritten(written)
+                }
+            }
+        }
+    }
+    val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+        .addFormDataPart("firmware", name, image)
+        .build()
+    return object : RequestBody() {
+        override fun contentType() = multipart.contentType()
+        override fun contentLength() = multipart.contentLength()
+        override fun writeTo(sink: BufferedSink) = multipart.writeTo(sink)
+        // OkHttp can retry a replayable request after a disconnect during the reboot.
+        override fun isOneShot() = true
+    }
+}
 
 abstract class RetrofitGrillyDeviceApi(protected val service: GrillyApiService) : GrillyDeviceApi {
     protected var identity = DeviceIdentity()
@@ -88,7 +117,8 @@ abstract class RetrofitGrillyDeviceApi(protected val service: GrillyApiService) 
     // Keep polling and probe edits from seeing mismatched units and targets during a change.
     private val probeConfigMutex = Mutex()
 
-    override suspend fun info(): DeviceIdentity = service.getInfo().identity().also { identity = it }
+    internal fun acceptInfo(info: DeviceInfo): DeviceIdentity = info.identity().also { identity = it }
+    override suspend fun info(): DeviceIdentity = acceptInfo(service.getInfo())
     override suspend fun status(): GrillState = probeConfigMutex.withLock { service.getGrillStatus().state(identity) }
     override suspend fun probes(): List<Probe> = probeConfigMutex.withLock {
         val unit = service.getGrillStatus().temperatureUnit
@@ -188,7 +218,7 @@ open class FreeGrillyApiAdapter @Inject constructor(service: GrillyApiService) :
         ) }
     }
     override suspend fun clearHistory(probeId: Int) = error("History clearing is unsupported")
-    override suspend fun uploadFirmware(file: File, adminPassword: String) { service.uploadFirmware(file.firmwarePart()) }
+    override suspend fun uploadFirmware(file: File, adminPassword: String, onBytesWritten: (Long) -> Unit) { service.uploadFirmware(file.firmwareBody(onBytesWritten)) }
 }
 
 @Singleton
@@ -225,9 +255,9 @@ class GrillyPlusApiAdapter @Inject constructor(service: GrillyApiService) : Retr
         ) }
     }
     override suspend fun clearHistory(probeId: Int) { service.clearGrillyPlusHistory(mapOf("probe_id" to probeId)) }
-    override suspend fun uploadFirmware(file: File, adminPassword: String) {
+    override suspend fun uploadFirmware(file: File, adminPassword: String, onBytesWritten: (Long) -> Unit) {
         val auth = adminPassword.takeIf { it.isNotEmpty() }?.let { "Basic " + Base64.encodeToString("admin:$it".toByteArray(), Base64.NO_WRAP) }
-        service.uploadGrillyPlusFirmware(authorization = auth, firmware = file.firmwarePart())
+        service.uploadGrillyPlusFirmware(authorization = auth, firmware = file.firmwareBody(onBytesWritten))
     }
 }
 

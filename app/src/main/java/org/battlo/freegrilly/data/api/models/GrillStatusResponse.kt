@@ -28,7 +28,9 @@ data class GrillStatusResponse(
     @SerialName("firmware_version") val legacyFirmwareVersion: String = "",
     @SerialName("cook_session") val cookSession: CookSessionDto? = null,
     @SerialName("cook_session_id") val cookSessionId: String? = null,
-    val probes: List<ProbeStatus> = emptyList()
+    val probes: List<ProbeStatus> = emptyList(),
+    val timers: List<GrillTimer> = emptyList(),
+    @SerialName("alarm_timers") val alarmTimers: Int = 0,
 ) {
     /** Resolved UUID: BattloXX firmware → "uuid", epiecs → "unique_id" */
     val resolvedUuid: String get() = uuid.ifBlank { uniqueId }
@@ -39,6 +41,9 @@ data class GrillStatusResponse(
     val resolvedCookSessionId: String? get() = cookSession?.id?.takeIf { it.isNotBlank() }
         ?: cookSessionId?.takeIf { it.isNotBlank() }
 }
+
+@Serializable
+data class GrillTimer(val done: Boolean = false)
 
 @Serializable
 data class CookSessionDto(val id: String? = null)

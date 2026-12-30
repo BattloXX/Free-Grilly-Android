@@ -1,6 +1,8 @@
 package org.battlo.freegrilly.data.update
 
-import org.battlo.freegrilly.data.GrillyRepository
+import kotlinx.serialization.Serializable
+import org.battlo.freegrilly.data.FirmwareVariant
+import org.battlo.freegrilly.data.KnownDevice
 import org.battlo.freegrilly.data.device.GrillyDeviceApiHolder
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,16 +19,19 @@ import javax.inject.Singleton
 @Singleton
 class DeviceFirmwareChecker @Inject constructor(
     private val api: GitHubApiService,
-    private val repository: GrillyRepository,
     private val deviceApiHolder: GrillyDeviceApiHolder,
 ) {
 
-    suspend fun checkForFirmwareUpdate(): UpdateCheckResult<DeviceFirmwareInfo> {
-        val source = deviceApiHolder.api.firmwareUpdateSource
+    suspend fun checkForFirmwareUpdate(device: KnownDevice): UpdateCheckResult<DeviceFirmwareInfo> {
+        val source = if (device.firmwareVariant == FirmwareVariant.GRILLY_PLUS) {
+            deviceApiHolder.grillyPlus.firmwareUpdateSource
+        } else {
+            deviceApiHolder.freeGrilly.firmwareUpdateSource
+        }
         return checkRelease(
             fetchRelease = { api.getLatestRelease(source.owner, source.repository) },
             findAsset = { selectFirmwareAsset(it, source.otaOnlyAsset) },
-            currentVersion = { repository.getDeviceInfo()?.firmwareVersion?.trimStart('v') },
+            currentVersion = { device.firmwareVersion.trimStart('v') },
             isNewer = ::isNewer,
         ) { release, binary, remote, local ->
             DeviceFirmwareInfo(
@@ -36,6 +41,7 @@ class DeviceFirmwareChecker @Inject constructor(
                 assetSizeBytes = binary.size,
                 releasePageUrl = release.htmlUrl,
                 currentDeviceVersion = local,
+                digest = binary.digest,
             )
         }
     }
@@ -66,6 +72,7 @@ class DeviceFirmwareChecker @Inject constructor(
 }
 
 /** Firmware update info for the physical device (distinct from [UpdateInfo] for the APK). */
+@Serializable
 data class DeviceFirmwareInfo(
     val version: String,
     val releaseNotes: String,
@@ -73,4 +80,5 @@ data class DeviceFirmwareInfo(
     val assetSizeBytes: Long,
     val releasePageUrl: String = "",
     val currentDeviceVersion: String = "",
+    val digest: String? = null,
 )

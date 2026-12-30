@@ -51,6 +51,7 @@ class MainActivity : AppCompatActivity() {
                         windowSizeClass = windowSizeClass,
                         startDestination = destination,
                         userMessages = mainViewModel.userMessages,
+                        firmwareUpdates = mainViewModel.firmwareUpdates,
                     )
                 }
             }

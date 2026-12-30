@@ -3,9 +3,14 @@ package org.battlo.freegrilly.ui.status
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.data.DeviceStore
+import org.battlo.freegrilly.data.FirmwareVariant
+import org.battlo.freegrilly.data.api.GrillyApiService
+import org.battlo.freegrilly.data.api.models.CrashReport
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.data.device.model.DeviceIdentity
@@ -34,6 +39,7 @@ data class DeviceStatusUi(
     val probesTotal: Int = 0,
     val probesConnected: Int = 0,
     val capabilities: List<String> = emptyList(),
+    val crashReport: CrashReport? = null,
 )
 
 /** A displayable status value. The filtering lives here so it is testable without Compose. */
@@ -86,11 +92,14 @@ object DeviceStatusRows {
 @HiltViewModel
 class DeviceStatusViewModel @Inject constructor(
     private val repository: GrillyRepository,
-    deviceStore: DeviceStore,
+    private val deviceStore: DeviceStore,
+    private val connector: DeviceConnector,
+    private val api: GrillyApiService,
 ) : ViewModel() {
 
     // /api/info is not part of the 1-s poll, so fetch it once (and on manual refresh).
-    private val deviceInfo = MutableStateFlow<DeviceIdentity?>(null)
+    private data class Details(val uuid: String?, val identity: DeviceIdentity?, val crash: CrashReport?)
+    private val details = MutableStateFlow<Details?>(null)
 
     init {
         refresh()
@@ -99,10 +108,11 @@ class DeviceStatusViewModel @Inject constructor(
     val ui: StateFlow<DeviceStatusUi> = combine(
         repository.statusFlow,
         repository.capabilitiesFlow,
-        deviceInfo,
+        combine(details, deviceStore.selectedDeviceUuid) { value, uuid -> value?.takeIf { it.uuid == uuid } },
         deviceStore.selectedDeviceIp,
         repository.isDemo,
-    ) { state, caps, info, ip, demo ->
+    ) { state, caps, details, ip, demo ->
+        val info = details?.identity
         val status = when (state) {
             is GrillyUiState.Connected -> state.status
             is GrillyUiState.Demo -> state.status
@@ -131,12 +141,33 @@ class DeviceStatusViewModel @Inject constructor(
             probesConnected = status?.probes?.count { it.connected } ?: 0,
             capabilities = (caps.takeIf { it.isNotEmpty() }?.toList()
                 ?: info?.capabilities.orEmpty()).sorted(),
+            crashReport = details?.crash?.takeUnless { demo },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeviceStatusUi())
 
     fun refresh() {
         viewModelScope.launch {
-            repository.getDeviceInfo()?.let { deviceInfo.value = it }
+            val uuid = deviceStore.selectedDeviceUuid.first()
+            details.value = if (repository.isDemo.value || uuid == null) {
+                Details(uuid, repository.getDeviceInfo(), null)
+            } else {
+                connector.withSelectedDeviceRequest(uuid) {
+                    val identity = repository.getDeviceInfo()
+                    val known = deviceStore.knownDevices.first().firstOrNull { it.uuid == uuid }
+                    val plus = identity?.firmwareName.equals("grilly-plus", ignoreCase = true) ||
+                        known?.firmwareVariant == FirmwareVariant.GRILLY_PLUS
+                    val crash = if (plus) {
+                        try {
+                            api.getCrash()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else null
+                    Details(uuid, identity, crash)
+                }
+            }
         }
     }
 }

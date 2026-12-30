@@ -19,7 +19,7 @@ interface GrillyDeviceApi {
     suspend fun history(): List<HistorySeries>
     suspend fun clearHistory(probeId: Int)
     suspend fun muteAlarm(probeId: Int? = null)
-    suspend fun uploadFirmware(file: File, adminPassword: String = "")
+    suspend fun uploadFirmware(file: File, adminPassword: String = "", onBytesWritten: (Long) -> Unit = {})
     suspend fun wifiScan(): List<DeviceWifiNetwork>
     /** null means this firmware does not support events. */
     fun events(): Flow<GrillState>? = null

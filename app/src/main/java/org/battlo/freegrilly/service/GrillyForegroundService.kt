@@ -108,6 +108,13 @@ class GrillyForegroundService : Service() {
             }
             while (isActive) {
                 val now = SystemClock.elapsedRealtime()
+                if (repository.firmwareTransfer.value) {
+                    autoStop = MonitorAutoStop.State()
+                    connectionAlert.onStatus(now, true, false)
+                    alarmController.clearConnectionLost()
+                    delay(1_000)
+                    continue
+                }
                 val stopReason = MonitorAutoStop.reason(autoStop, now)
                 if (stopReason != null) {
                     alarmController.clearConnectionLost()
