@@ -9,6 +9,7 @@ import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.GrillyUiState
+import org.battlo.freegrilly.domain.AlarmController
 import org.battlo.freegrilly.service.MonitoringController
 import javax.inject.Inject
 
@@ -18,7 +19,10 @@ class DashboardViewModel @Inject constructor(
     private val deviceStore: DeviceStore,
     private val monitoringController: MonitoringController,
     private val deviceConnector: DeviceConnector,
+    alarmController: AlarmController,
 ) : ViewModel() {
+
+    val unacknowledgedAlarms = alarmController.unacknowledged
 
     val uiState: StateFlow<GrillyUiState> = repository.statusFlow
 
@@ -27,7 +31,7 @@ class DashboardViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            deviceStore.isDemoMode.collect { demo ->
+            deviceStore.isDemoMode.collectLatest { demo ->
                 if (demo) {
                     repository.setDemoMode()
                 } else {
@@ -39,7 +43,7 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    fun muteAlarm() = viewModelScope.launch { repository.muteAlarm() }
+    fun muteAlarm(probeId: Int) = viewModelScope.launch { repository.muteAlarm(probeId) }
 
     /**
      * Manual reconnect (the "Erneut verbinden" button on the Disconnected screen).
@@ -51,8 +55,8 @@ class DashboardViewModel @Inject constructor(
      * the new IP and refreshes capabilities, then restarts polling against the right host.
      */
     fun reconnect() = viewModelScope.launch {
+        repository.stopPolling(clearAlarms = false)
         repository.setReconnecting()
-        repository.stopPolling()
         val uuid = deviceStore.selectedDeviceUuid.first()
         val device = uuid?.let { id -> deviceStore.knownDevices.first().firstOrNull { it.uuid == id } }
         if (device != null) {
@@ -78,6 +82,6 @@ class DashboardViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        if (!monitoringController.isRunning.value) repository.stopPolling()
+        if (!monitoringController.isRunning.value) repository.stopPolling(clearAlarms = false)
     }
 }

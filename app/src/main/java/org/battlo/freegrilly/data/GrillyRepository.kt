@@ -80,31 +80,42 @@ class GrillyRepository @Inject constructor(
 
     private var pollingJob: Job? = null
 
+    @Synchronized
     fun startPolling() {
+        if (_statusFlow.value is GrillyUiState.Demo || deviceApiHolder.api === deviceApiHolder.demo) return
+        startPolling(demo = false)
+    }
+
+    private fun startPolling(demo: Boolean) {
         if (pollingJob?.isActive == true) return
         pollingJob = scope.launch {
             Log.d(TAG, "Starting polling loop")
             var consecutiveFailures = 0
+            val pollContext = currentCoroutineContext()
             while (isActive) {
                 try {
-                    val status = deviceApiHolder.api.status()
+                    val status = if (demo) deviceApiHolder.demo.status() else deviceApiHolder.api.status()
                     consecutiveFailures = 0
-                    appendAndPersist(status)
-                    _statusFlow.value = GrillyUiState.Connected(
-                        status = status,
-                        history = synchronized(historyBuffers) { historyBuffers.mapValues { it.value.toList() } },
-                    )
-                    alarmController.onAlarmStateChanged(status.alarmActive, status.probes, status.temperatureUnit)
+                    if (!demo) appendAndPersist(status)
+                    synchronized(this@GrillyRepository) {
+                        pollContext.ensureActive()
+                        alarmController.onReading(status.probes, status.temperatureUnit, demo)
+                        _statusFlow.value = if (demo) GrillyUiState.Demo(status) else GrillyUiState.Connected(
+                            status = status,
+                            history = synchronized(historyBuffers) { historyBuffers.mapValues { it.value.toList() } },
+                        )
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     // A single miss is expected under multi-device contention — only flip to
                     // Disconnected after several consecutive failures (see MAX_POLL_FAILURES).
                     consecutiveFailures++
-                    if (consecutiveFailures >= MAX_POLL_FAILURES &&
-                        _statusFlow.value !is GrillyUiState.Disconnected
-                    ) {
-                        _statusFlow.value = GrillyUiState.Disconnected
+                    synchronized(this@GrillyRepository) {
+                        pollContext.ensureActive()
+                        if (!demo && consecutiveFailures >= MAX_POLL_FAILURES) {
+                            _statusFlow.value = GrillyUiState.Disconnected
+                        }
                     }
                 }
                 delay(if (monitoringController.appVisible) 1_000 else 5_000)
@@ -112,9 +123,11 @@ class GrillyRepository @Inject constructor(
         }
     }
 
-    fun stopPolling() {
+    @Synchronized
+    fun stopPolling(clearAlarms: Boolean = true) {
         pollingJob?.cancel()
         pollingJob = null
+        if (clearAlarms) alarmController.clearAll()
         // Clear the in-memory session pointer so the next start re-evaluates resume-vs-new
         // (after a process restart this is null anyway). Session rows are kept.
         currentSessionId = null
@@ -122,12 +135,27 @@ class GrillyRepository @Inject constructor(
         _sessionIdFlow.value = null
     }
 
+    @Synchronized
     fun setDemoMode() {
-        deviceApiHolder.selectDemo()
-        _statusFlow.value = GrillyUiState.Demo
+        if (_statusFlow.value !is GrillyUiState.Demo) {
+            stopPolling()
+            alarmController.clearMonitoringNotices()
+            deviceApiHolder.selectDemo()
+            _statusFlow.value = GrillyUiState.Demo()
+        }
+        startPolling(demo = true)
+    }
+
+    @Synchronized
+    fun onBackgroundMonitoringStopped() {
+        if (_statusFlow.value is GrillyUiState.Demo) return
+        // The dashboard still reads the probes while visible. An alarm nobody has confirmed must
+        // outlive the monitoring, which also ends by itself.
+        if (!monitoringController.appVisible) stopPolling(clearAlarms = false)
     }
 
     /** Show the "connecting" spinner while a manual reconnect is in flight. */
+    @Synchronized
     fun setReconnecting() {
         _statusFlow.value = GrillyUiState.Loading
     }
@@ -267,13 +295,15 @@ class GrillyRepository @Inject constructor(
             .map { TempSample(it.tsMs, it.tempCx10 / 10f) }
 
     suspend fun muteAlarm(probeId: Int? = null): Result<Unit> = runCatching {
-        if (activeCapabilities.supports(Capabilities.ALARM_MUTE) ||
-            (probeId != null && activeCapabilities.hasFlag(Capabilities.ALARM_PROBE_MUTE))
-        ) {
+        alarmController.acknowledge(probeId)
+        if (_statusFlow.value !is GrillyUiState.Demo) {
+            check(
+                activeCapabilities.supports(Capabilities.ALARM_MUTE) ||
+                    (probeId != null && activeCapabilities.hasFlag(Capabilities.ALARM_PROBE_MUTE))
+            )
             deviceApiHolder.api.muteAlarm(probeId)
         }
-        alarmController.dismissNotifications(probeId)
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun patchProbe(patch: ProbePatch): Result<Unit> = runCatching { deviceApiHolder.api.updateProbe(patch) }
         .onFailure { if (it is CancellationException) throw it }

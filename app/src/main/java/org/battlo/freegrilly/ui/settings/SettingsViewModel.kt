@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import org.battlo.freegrilly.data.Capabilities
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
+import org.battlo.freegrilly.domain.AlarmController
 import org.battlo.freegrilly.data.hasFlag
 import org.battlo.freegrilly.service.MonitoringController
 import org.battlo.freegrilly.util.LocaleHelper
@@ -18,6 +19,7 @@ class SettingsViewModel @Inject constructor(
     private val deviceStore: DeviceStore,
     private val monitoringController: MonitoringController,
     private val repository: GrillyRepository,
+    private val alarmController: AlarmController,
 ) : ViewModel() {
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
@@ -31,7 +33,12 @@ class SettingsViewModel @Inject constructor(
 
     fun setBackgroundMonitoring(enabled: Boolean) = viewModelScope.launch {
         deviceStore.setBackgroundMonitoring(enabled)
-        if (!enabled) monitoringController.stop()
+        if (!enabled) {
+            monitoringController.stop()
+            alarmController.acknowledge(null)
+        } else if (!deviceStore.isDemoMode.first()) {
+            monitoringController.start()
+        }
     }
 
     val language: StateFlow<String> = deviceStore.appLanguage
@@ -86,5 +93,8 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { deviceStore.setAppLanguage(lang) }
     }
 
-    fun exitDemoMode() = viewModelScope.launch { deviceStore.setDemoMode(false) }
+    fun exitDemoMode() = viewModelScope.launch {
+        repository.stopPolling()
+        deviceStore.setDemoMode(false)
+    }
 }

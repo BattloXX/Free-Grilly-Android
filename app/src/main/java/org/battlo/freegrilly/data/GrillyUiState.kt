@@ -10,7 +10,7 @@ sealed interface GrillyUiState {
         val history: Map<Int, List<Float>>,
     ) : GrillyUiState
     object Disconnected : GrillyUiState
-    object Demo : GrillyUiState
+    data class Demo(val status: GrillState? = null) : GrillyUiState
 }
 
 enum class FirmwareVariant { FREE_GRILLY, GRILLY_PLUS, ORIGINAL }

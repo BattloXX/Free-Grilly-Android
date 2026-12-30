@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.ui.components.AlarmNotificationWarning
 import org.battlo.freegrilly.ui.components.CompactHeader
 import org.battlo.freegrilly.ui.update.DeviceOtaSection
 import org.battlo.freegrilly.ui.update.UpdateSection
@@ -137,6 +138,12 @@ fun SettingsScreen(
                         onCheckedChange = { viewModel.setBackgroundMonitoring(it) },
                     )
                 }
+                Text(
+                    stringResource(R.string.settings_phone_alarms_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AlarmNotificationWarning()
                 OutlinedButton(
                     onClick = onNavigateToStatus,
                     modifier = Modifier.fillMaxWidth(),

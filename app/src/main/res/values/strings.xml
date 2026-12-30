@@ -45,8 +45,9 @@
     <string name="alarm_notification_generic">%1$s: Alarm</string>
     <string name="alarm_notification_range_text">Aktuell %1$d °%2$s, Bereich %3$d–%4$d °%2$s</string>
     <string name="alarm_notification_range_only">Bereich %1$d–%2$d °%3$s</string>
-    <string name="alarm_action_mute">Stumm</string>
     <string name="alarm_action_open">Öffnen</string>
+    <string name="alarm_action_acknowledge">Bestätigen</string>
+    <string name="alarm_mute_failed">Griller konnte nicht stummgeschaltet werden</string>
     <string name="foreground_notification_title">Free-Grilly läuft</string>
     <string name="foreground_notification_text">Temperaturüberwachung aktiv</string>
 
@@ -207,9 +208,19 @@
     <string name="monitor_channel_description">Temperaturen während der Hintergrundüberwachung</string>
     <string name="monitor_action_stop">Überwachung beenden</string>
     <string name="monitor_disconnected">Keine Verbindung zum Grill</string>
+    <string name="connection_channel_name">Grill-Verbindung</string>
+    <string name="connection_lost_title">Verbindung zum Grill verloren</string>
+    <string name="connection_lost_text">Solange der Grill nicht verbunden ist, kommen keine Alarme auf deinem Handy an.</string>
+    <string name="monitor_ended_title">Überwachung beendet</string>
+    <string name="monitor_ended_disconnected">Die Verbindung zum Grill fehlt. Dadurch kommen keine Alarme auf deinem Handy an.</string>
+    <string name="monitor_ended_no_probes">Seit 30 Minuten ist keine Sonde angeschlossen.</string>
     <string name="monitor_no_probes">Keine Sonde verbunden</string>
     <string name="settings_background_monitoring">Hintergrundüberwachung</string>
     <string name="settings_background_monitoring_desc">Temperaturen und Alarme auch bei geschlossener App überwachen. Endet automatisch nach 30 min ohne Verbindung oder Sonde.</string>
+    <string name="settings_phone_alarms_hint">Du bekommst Alarme auf deinem Handy auch dann, wenn das Piepsen am Griller ausgeschaltet ist.</string>
+    <string name="alarm_notifications_blocked">Alarmbenachrichtigungen sind gesperrt. Erlaube sie in den Systemeinstellungen, damit du Alarme auch außerhalb der App bemerkst.</string>
+    <string name="alarm_notification_settings">Zu den Systemeinstellungen</string>
+    <string name="dashboard_demo_title">Free-Grilly Demo</string>
     <string name="settings_unit_change_failed">Die Temperatureinheit konnte nicht geändert werden.</string>
     <string name="meat_library_temperature">%1$s°%2$s</string>
     <string name="meat_library_temperature_with_minimum">%1$s°%2$s (ab %3$s°%2$s)</string>

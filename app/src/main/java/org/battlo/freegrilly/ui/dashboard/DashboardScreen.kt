@@ -1,6 +1,8 @@
 package org.battlo.freegrilly.ui.dashboard
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeviceHub
@@ -20,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.ui.components.AlarmBanner
+import org.battlo.freegrilly.ui.components.AlarmNotificationWarning
 import org.battlo.freegrilly.ui.components.BatteryBadge
 import org.battlo.freegrilly.ui.components.ProbeCard
 
@@ -37,7 +40,19 @@ fun DashboardScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
 
+    val alarms by viewModel.unacknowledgedAlarms.collectAsStateWithLifecycle()
+
     Column(Modifier.fillMaxSize()) {
+        if (uiState !is GrillyUiState.Demo) AlarmNotificationWarning()
+        if (alarms.isNotEmpty()) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Column(Modifier.heightIn(max = maxHeight / 2).verticalScroll(rememberScrollState())) {
+                    alarms.values.forEach { alarm ->
+                        AlarmBanner(alarm, unit = unit, onMute = { viewModel.muteAlarm(alarm.probeId) })
+                    }
+                }
+            }
+        }
         when (val state = uiState) {
             is GrillyUiState.Loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -71,17 +86,12 @@ fun DashboardScreen(
             }
 
             is GrillyUiState.Demo, is GrillyUiState.Connected -> {
-                val status = (state as? GrillyUiState.Connected)?.status
-                val history = (state as? GrillyUiState.Connected)?.history ?: emptyMap()
-
-                if (status?.alarmActive == true) {
-                    val alarmProbe = status.probes.firstOrNull { it.alarm }
-                    AlarmBanner(
-                        probe = alarmProbe,
-                        unit = unit,
-                        onMute = { viewModel.muteAlarm() },
-                    )
+                val status = when (state) {
+                    is GrillyUiState.Connected -> state.status
+                    is GrillyUiState.Demo -> state.status
+                    else -> null
                 }
+                val history = (state as? GrillyUiState.Connected)?.history ?: emptyMap()
 
                 // Compact custom header (lighter than a full-height M3 TopAppBar)
                 Row(
@@ -97,7 +107,7 @@ fun DashboardScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        status?.name ?: "Free-Grilly Demo",
+                        status?.name ?: stringResource(R.string.dashboard_demo_title),
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

@@ -45,8 +45,9 @@
     <string name="alarm_notification_generic">%1$s alarm</string>
     <string name="alarm_notification_range_text">Current %1$d °%2$s, range %3$d–%4$d °%2$s</string>
     <string name="alarm_notification_range_only">Range %1$d–%2$d °%3$s</string>
-    <string name="alarm_action_mute">Mute</string>
     <string name="alarm_action_open">Open</string>
+    <string name="alarm_action_acknowledge">Acknowledge</string>
+    <string name="alarm_mute_failed">Could not mute the grill</string>
     <string name="foreground_notification_title">Free-Grilly is running</string>
     <string name="foreground_notification_text">Temperature monitoring is active</string>
 
@@ -207,9 +208,19 @@
     <string name="monitor_channel_description">Temperatures during background monitoring</string>
     <string name="monitor_action_stop">Stop monitoring</string>
     <string name="monitor_disconnected">Not connected to the grill</string>
+    <string name="connection_channel_name">Grill connection</string>
+    <string name="connection_lost_title">Connection to the grill lost</string>
+    <string name="connection_lost_text">Your phone cannot receive alarms while the grill is disconnected.</string>
+    <string name="monitor_ended_title">Monitoring ended</string>
+    <string name="monitor_ended_disconnected">The grill is disconnected. Your phone cannot receive alarms.</string>
+    <string name="monitor_ended_no_probes">No probe has been connected for 30 minutes.</string>
     <string name="monitor_no_probes">No probe connected</string>
     <string name="settings_background_monitoring">Background monitoring</string>
     <string name="settings_background_monitoring_desc">Monitor temperatures and alarms even when the app is closed. Stops automatically after 30 min without a connection or probe.</string>
+    <string name="settings_phone_alarms_hint">You can receive alarms on your phone even when the grill beeper is turned off.</string>
+    <string name="alarm_notifications_blocked">Alarm notifications are blocked. Allow them in system settings to get alarms when you are outside the app.</string>
+    <string name="alarm_notification_settings">Open system settings</string>
+    <string name="dashboard_demo_title">Free-Grilly Demo</string>
     <string name="settings_unit_change_failed">Couldn’t change the temperature unit.</string>
     <string name="meat_library_temperature">%1$s°%2$s</string>
     <string name="meat_library_temperature_with_minimum">%1$s°%2$s (from %3$s°%2$s)</string>

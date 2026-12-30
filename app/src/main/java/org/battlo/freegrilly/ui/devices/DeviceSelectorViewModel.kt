@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.battlo.freegrilly.data.ConnectResult
@@ -54,6 +55,7 @@ class DeviceSelectorViewModel @Inject constructor(
         viewModelScope.launch {
             _connectingUuid.value = device.uuid
             _connectError.value = null
+            if (device.uuid != deviceStore.selectedDeviceUuid.first()) stopForDeviceSwitch()
             val result = deviceConnector.connect(device)
             _connectingUuid.value = null
             if (result.success) onSuccess() else _connectError.value = result.errorMessage
@@ -66,6 +68,7 @@ class DeviceSelectorViewModel @Inject constructor(
         viewModelScope.launch {
             _connectingUuid.value = "manual"
             _connectError.value = null
+            stopForDeviceSwitch()
             val result = deviceConnector.connectByIp(ip)
             _connectingUuid.value = null
             if (result.success) onSuccess() else _connectError.value = result.errorMessage
@@ -89,12 +92,17 @@ class DeviceSelectorViewModel @Inject constructor(
      * and connects to [device]. Can be called from the Dashboard's device-switcher action.
      */
     fun switchToDevice(device: KnownDevice, onSuccess: () -> Unit) {
-        monitoringController.stop()
-        repository.stopPolling()
+        stopForDeviceSwitch()
         viewModelScope.launch {
             deviceStore.clearSelectedDevice()
             connectDevice(device, onSuccess)
         }
+    }
+
+    private fun stopForDeviceSwitch() {
+        monitoringController.stop()
+        repository.stopPolling()
+        repository.setReconnecting()
     }
 
     fun dismissError() {

@@ -13,6 +13,7 @@ import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.data.device.model.ProbePatch
 import org.battlo.freegrilly.data.history.Downsample
 import org.battlo.freegrilly.data.history.TempSample
+import org.battlo.freegrilly.domain.AlarmController
 import javax.inject.Inject
 
 /** Selectable graph time window. `durationMs == null` = whole cook (auto-fit). */
@@ -28,12 +29,24 @@ class ProbeDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: GrillyRepository,
     private val deviceStore: DeviceStore,
+    alarmController: AlarmController,
 ) : ViewModel() {
 
     private val probeId: Int = savedStateHandle["probeId"] ?: 1
 
+    val unacknowledgedAlarm = alarmController.unacknowledged
+        .map { it[probeId] }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val liveProbe = repository.statusFlow
-        .map { state -> (state as? GrillyUiState.Connected)?.status?.probes?.find { it.resolvedId == probeId } }
+        .map { state ->
+            val status = when (state) {
+                is GrillyUiState.Connected -> state.status
+                is GrillyUiState.Demo -> state.status
+                else -> null
+            }
+            status?.probes?.find { it.resolvedId == probeId }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val configuredProbe = MutableStateFlow<Probe?>(null)
@@ -72,7 +85,7 @@ class ProbeDetailViewModel @Inject constructor(
         .map { it.calibration }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    fun muteAlarm() = viewModelScope.launch { repository.muteAlarm() }
+    fun muteAlarm() = viewModelScope.launch { repository.muteAlarm(probeId) }
     fun clearHistory() = viewModelScope.launch { repository.clearHistory(probeId) }
 
     /** Takes both alarm limits in Celsius. The adapter converts them to the device unit. */

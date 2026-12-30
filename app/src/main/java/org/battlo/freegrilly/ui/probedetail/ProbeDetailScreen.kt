@@ -23,6 +23,7 @@ import org.battlo.freegrilly.domain.AlarmMode
 import org.battlo.freegrilly.domain.EtaFormatter
 import org.battlo.freegrilly.domain.ProbeAlarm
 import org.battlo.freegrilly.domain.TempUtils
+import org.battlo.freegrilly.ui.components.AlarmBanner
 import org.battlo.freegrilly.ui.components.CompactHeader
 import org.battlo.freegrilly.ui.components.ProbeRangeState
 import org.battlo.freegrilly.ui.components.TimeSeriesChart
@@ -37,6 +38,7 @@ fun ProbeDetailScreen(
     viewModel: ProbeDetailViewModel = hiltViewModel(),
 ) {
     val probe by viewModel.probe.collectAsStateWithLifecycle()
+    val alarm by viewModel.unacknowledgedAlarm.collectAsStateWithLifecycle()
     val samples by viewModel.samples.collectAsStateWithLifecycle()
     val window by viewModel.window.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
@@ -51,11 +53,6 @@ fun ProbeDetailScreen(
             title = probe?.name ?: "Sonde $probeId",
             onBack = onBack,
             actions = {
-                if (probe?.alarm == true) {
-                    IconButton(onClick = { viewModel.muteAlarm() }) {
-                        Icon(Icons.Default.NotificationsOff, contentDescription = null)
-                    }
-                }
                 IconButton(onClick = { showRenameDialog = true }) {
                     Icon(
                         Icons.Default.DriveFileRenameOutline,
@@ -71,6 +68,7 @@ fun ProbeDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            alarm?.let { AlarmBanner(it, unit = unit, onMute = { viewModel.muteAlarm() }) }
             probe?.let { p ->
                 val mode = ProbeAlarm.mode(p)
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
