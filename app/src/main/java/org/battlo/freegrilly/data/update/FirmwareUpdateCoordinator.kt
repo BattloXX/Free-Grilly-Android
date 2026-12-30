@@ -250,7 +250,7 @@ class FirmwareUpdateCoordinator @Inject constructor(
                 if (outcome == FirmwareOutcome.UploadFailed(FirmwareTransfer.WrongPassword)) {
                     savePreference { passwords.delete(uuid) }
                 }
-                showOutcome(offer, outcome, fileReady = true, warned)
+                showOutcome(offer, outcome, fileReady = true, warned, triedPassword = password.isNotEmpty())
             } else if (operation.value?.second is FirmwareUpdateState.Running) {
                 fail(uuid, R.string.firmware_device_changed)
             }
@@ -380,7 +380,13 @@ class FirmwareUpdateCoordinator @Inject constructor(
         return outcome
     }
 
-    private fun showOutcome(offer: FirmwareOffer, outcome: FirmwareOutcome, fileReady: Boolean, warned: Boolean = false) {
+    private fun showOutcome(
+        offer: FirmwareOffer,
+        outcome: FirmwareOutcome,
+        fileReady: Boolean,
+        warned: Boolean = false,
+        triedPassword: Boolean = false,
+    ) {
         val uuid = offer.uuid
         when (outcome) {
             is FirmwareOutcome.Confirmed -> publish(uuid, FirmwareUpdateState.Done(offer.info.version))
@@ -388,7 +394,7 @@ class FirmwareUpdateCoordinator @Inject constructor(
             FirmwareOutcome.NotInstalled -> fail(uuid, R.string.firmware_not_installed)
             FirmwareOutcome.DeviceChanged -> fail(uuid, R.string.firmware_device_changed)
             is FirmwareOutcome.UploadFailed -> when (val transfer = outcome.transfer) {
-                FirmwareTransfer.WrongPassword -> publish(uuid, FirmwareUpdateState.Password(offer, wrong = true, fileReady, warned))
+                FirmwareTransfer.WrongPassword -> publish(uuid, FirmwareUpdateState.Password(offer, wrong = triedPassword, fileReady, warned))
                 is FirmwareTransfer.Rejected -> fail(uuid, R.string.firmware_rejected, transfer.detail)
                 else -> fail(uuid, R.string.firmware_grill_unreachable)
             }

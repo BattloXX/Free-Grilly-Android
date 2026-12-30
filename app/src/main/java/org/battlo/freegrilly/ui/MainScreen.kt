@@ -66,7 +66,10 @@ fun MainScreen(
             currentRoute?.startsWith("device_selector") == true
 
     val navigate: (String) -> Unit = { route ->
-        navController.navigate(route) {
+        // The dashboard is the root. Restoring its saved state would only reopen the last probe.
+        val popped = route == Screen.Dashboard.route &&
+            navController.popBackStack(route, inclusive = false, saveState = true)
+        if (!popped) navController.navigate(route) {
             popUpTo(Screen.Dashboard.route) { saveState = true }
             launchSingleTop = true
             restoreState = true
