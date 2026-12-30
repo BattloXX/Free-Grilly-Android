@@ -49,9 +49,8 @@ class GrillyForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (monitoringJob != null) return START_NOT_STICKY
-        if (repository.statusFlow.value is GrillyUiState.Demo) {
-            stopSelf()
+        if (monitoringJob != null) {
+            if (!monitoringController.onStarted()) stopSelf()
             return START_NOT_STICKY
         }
         try {
@@ -63,6 +62,11 @@ class GrillyForegroundService : Service() {
             acquireLocks()
         } catch (e: Exception) {
             Log.e("GrillyForegroundService", "Could not start foreground service", e)
+            monitoringController.onStarted()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!monitoringController.onStarted() || repository.isDemo.value) {
             stopSelf()
             return START_NOT_STICKY
         }

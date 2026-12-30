@@ -1,10 +1,13 @@
 package org.battlo.freegrilly.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
@@ -45,8 +48,14 @@ val mainNavRoutes = listOf(
 fun MainScreen(
     windowSizeClass: WindowSizeClass,
     startDestination: String,
+    userMessages: UserMessages,
 ) {
     val navController = rememberNavController()
+    val snackbarState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    LaunchedEffect(userMessages, context) {
+        userMessages.messages.collect { snackbarState.showSnackbar(context.getString(it)) }
+    }
     val isCompact = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact
     val currentBackStack by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStack?.destination?.route
@@ -71,15 +80,19 @@ fun MainScreen(
             composable(Screen.Onboarding.route) {
                 OnboardingScreen(onSetupComplete = {
                     navController.navigate(Screen.Dashboard.route) {
-                        popUpTo(Screen.Onboarding.route) { inclusive = true }
+                        popUpTo(navController.graph.id)
+                        launchSingleTop = true
                     }
                 })
             }
             composable(Screen.DeviceSelector.route) {
                 DeviceSelectorScreen(
                     onDeviceConnected = {
-                        navController.navigate(Screen.Dashboard.route) {
-                            popUpTo(Screen.DeviceSelector.route) { inclusive = true }
+                        if (!navController.popBackStack(Screen.Dashboard.route, inclusive = false)) {
+                            navController.navigate(Screen.Dashboard.route) {
+                                popUpTo(navController.graph.id)
+                                launchSingleTop = true
+                            }
                         }
                     },
                     onAddNewDevice = {
@@ -124,7 +137,9 @@ fun MainScreen(
                 val probeId = back.arguments?.getInt("probeId")?.takeIf { it != -1 }
                 MeatLibraryScreen(
                     targetProbeId = probeId,
-                    onBack = { navController.popBackStack() },
+                    onBack = {
+                        if (navController.currentBackStackEntry == back) navController.popBackStack()
+                    },
                 )
             }
             composable(Screen.History.route) {
@@ -134,6 +149,12 @@ fun MainScreen(
                 SettingsScreen(
                     onBack = { navController.popBackStack() },
                     onNavigateToOnboarding = { navController.navigate(Screen.Onboarding.route) },
+                    onExitDemo = {
+                        navController.navigate(Screen.DeviceSelector.route) {
+                            popUpTo(navController.graph.id)
+                            launchSingleTop = true
+                        }
+                    },
                     onNavigateToStatus = { navController.navigate(Screen.DeviceStatus.route) },
                     onNavigateToDeviceSelector = { navController.navigate(Screen.DeviceSelector.route) },
                 )
@@ -144,14 +165,12 @@ fun MainScreen(
         }
     }
 
-    if (isOnboarding) {
-        navHost()
-    } else {
-        AdaptiveScaffold(
-            isCompact = isCompact,
-            currentRoute = currentRoute ?: "",
-            onNavigate = navigate,
-            content = navHost,
-        )
-    }
+    AdaptiveScaffold(
+        isCompact = isCompact,
+        showNavigation = !isOnboarding,
+        currentRoute = currentRoute ?: "",
+        onNavigate = navigate,
+        snackbarHost = { SnackbarHost(snackbarState) },
+        content = navHost,
+    )
 }

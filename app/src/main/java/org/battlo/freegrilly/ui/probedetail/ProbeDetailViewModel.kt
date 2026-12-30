@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.DeviceStore
+import org.battlo.freegrilly.ui.UserMessages
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.data.device.model.Probe
@@ -30,6 +32,7 @@ class ProbeDetailViewModel @Inject constructor(
     private val repository: GrillyRepository,
     private val deviceStore: DeviceStore,
     alarmController: AlarmController,
+    private val userMessages: UserMessages,
 ) : ViewModel() {
 
     private val probeId: Int = savedStateHandle["probeId"] ?: 1
@@ -85,23 +88,21 @@ class ProbeDetailViewModel @Inject constructor(
         .map { it.calibration }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    fun muteAlarm() = viewModelScope.launch { repository.muteAlarm(probeId) }
-    fun clearHistory() = viewModelScope.launch { repository.clearHistory(probeId) }
+    fun muteAlarm() = viewModelScope.launch {
+        repository.muteAlarm(probeId).onFailure { userMessages.show(R.string.error_mute_alarm) }
+    }
+
+    fun clearHistory() = viewModelScope.launch {
+        repository.clearHistory(probeId).onFailure { userMessages.show(R.string.error_clear_history) }
+    }
 
     /** Takes both alarm limits in Celsius. The adapter converts them to the device unit. */
-    fun setAlarm(targetC: Float, minimumC: Float) {
-        viewModelScope.launch {
-            repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minimumC))
-        }
-    }
+    suspend fun setAlarm(targetC: Float, minimumC: Float): Boolean =
+        repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minimumC)).isSuccess
 
     /** Rename the probe; everything else (type, target, calibration) is preserved. */
-    fun setName(name: String) {
-        val trimmed = name.trim()
-        viewModelScope.launch {
-            repository.patchProbe(ProbePatch(probeId, name = trimmed))
-        }
-    }
+    suspend fun setName(name: String): Boolean =
+        repository.patchProbe(ProbePatch(probeId, name = name.trim())).isSuccess
 
     /** The firmware accepts this value in Celsius even if the app displays Fahrenheit. */
     fun setCalibrationOffset(offsetC: Float) {
@@ -109,7 +110,7 @@ class ProbeDetailViewModel @Inject constructor(
             repository.patchProbe(ProbePatch(probeId, calibrationOffsetC = offsetC)).onSuccess {
                 configuredProbe.value = (configuredProbe.value ?: Probe(id = probeId))
                     .copy(calibrationOffsetC = offsetC)
-            }
+            }.onFailure { userMessages.show(R.string.error_save_calibration) }
         }
     }
 }

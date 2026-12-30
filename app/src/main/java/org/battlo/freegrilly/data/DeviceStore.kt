@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -63,20 +64,18 @@ class DeviceStore @Inject constructor(
             runCatching { Json.decodeFromString<List<KnownDevice>>(raw) }.getOrDefault(emptyList())
         }
 
-    suspend fun setSelectedDevice(device: KnownDevice) {
-        dataStore.edit {
-            it[KEY_SELECTED_UUID] = device.uuid
-            it[KEY_SELECTED_IP] = device.ip
-        }
-    }
-
-    suspend fun saveKnownDevice(device: KnownDevice) {
+    suspend fun saveAndSelectDevice(device: KnownDevice) {
         dataStore.edit { prefs ->
             val existing = prefs[KEY_KNOWN_DEVICES]?.let {
-                runCatching { Json.decodeFromString<List<KnownDevice>>(it) }.getOrDefault(emptyList())
+                runCatching { Json.decodeFromString<List<KnownDevice>>(it) }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrDefault(emptyList())
             } ?: emptyList()
             val updated = existing.filter { it.uuid != device.uuid } + device
             prefs[KEY_KNOWN_DEVICES] = Json.encodeToString(updated)
+            prefs[KEY_SELECTED_UUID] = device.uuid
+            prefs[KEY_SELECTED_IP] = device.ip
+            prefs[KEY_DEMO_MODE] = false
         }
     }
 
@@ -89,13 +88,17 @@ class DeviceStore @Inject constructor(
         }
     }
 
-    suspend fun clearSelectedDevice() = dataStore.edit {
-        it.remove(KEY_SELECTED_UUID)
-        it.remove(KEY_SELECTED_IP)
-    }
-
     suspend fun setTemperatureUnit(unit: String) = dataStore.edit { it[KEY_UNIT] = unit }
     suspend fun setAppLanguage(lang: String) = dataStore.edit { it[KEY_LANGUAGE] = lang }
     suspend fun setBackgroundMonitoring(enabled: Boolean) = dataStore.edit { it[KEY_BACKGROUND_MONITORING] = enabled }
-    suspend fun setDemoMode(enabled: Boolean) = dataStore.edit { it[KEY_DEMO_MODE] = enabled }
+    suspend fun setDemoMode(enabled: Boolean) = dataStore.edit {
+        it[KEY_DEMO_MODE] = enabled
+        if (enabled) {
+            it[KEY_SELECTED_UUID] = "demo"
+            it[KEY_SELECTED_IP] = "demo"
+        } else if (it[KEY_SELECTED_UUID] == "demo") {
+            it.remove(KEY_SELECTED_UUID)
+            it.remove(KEY_SELECTED_IP)
+        }
+    }
 }

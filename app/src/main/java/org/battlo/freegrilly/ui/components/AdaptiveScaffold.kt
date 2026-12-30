@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -27,14 +28,17 @@ val navItems = listOf(
 @Composable
 fun AdaptiveScaffold(
     isCompact: Boolean,
+    showNavigation: Boolean,
     currentRoute: String,
     onNavigate: (String) -> Unit,
+    snackbarHost: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     if (isCompact) {
         Scaffold(
+            snackbarHost = snackbarHost,
             bottomBar = {
-                NavigationBar {
+                if (showNavigation) NavigationBar {
                     navItems.forEach { item ->
                         NavigationBarItem(
                             selected = currentRoute == item.route,
@@ -46,11 +50,11 @@ fun AdaptiveScaffold(
                 }
             },
         ) { padding ->
-            Box(Modifier.padding(padding)) { content() }
+            Box(if (showNavigation) Modifier.padding(padding) else Modifier) { content() }
         }
     } else {
         Row(Modifier.fillMaxSize()) {
-            NavigationRail {
+            if (showNavigation) NavigationRail {
                 Spacer(Modifier.height(16.dp))
                 navItems.forEach { item ->
                     NavigationRailItem(
@@ -61,7 +65,10 @@ fun AdaptiveScaffold(
                     )
                 }
             }
-            Box(Modifier.weight(1f)) { content() }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                content()
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { snackbarHost() }
+            }
         }
     }
 }

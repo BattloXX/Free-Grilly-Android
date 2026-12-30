@@ -101,9 +101,13 @@ class DeviceStatusViewModel @Inject constructor(
         repository.capabilitiesFlow,
         deviceInfo,
         deviceStore.selectedDeviceIp,
-    ) { state, caps, info, ip ->
-        val status = (state as? GrillyUiState.Connected)?.status
-        val demo = state is GrillyUiState.Demo
+        repository.isDemo,
+    ) { state, caps, info, ip, demo ->
+        val status = when (state) {
+            is GrillyUiState.Connected -> state.status
+            is GrillyUiState.Demo -> state.status
+            else -> null
+        }
         DeviceStatusUi(
             connected = status != null || demo,
             demo = demo,

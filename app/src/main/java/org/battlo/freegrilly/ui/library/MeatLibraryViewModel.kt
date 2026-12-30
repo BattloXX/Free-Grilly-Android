@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.DeviceStore
+import org.battlo.freegrilly.ui.UserMessages
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.device.model.ProbePatch
 import org.battlo.freegrilly.data.food.FoodItem
@@ -17,6 +19,7 @@ class MeatLibraryViewModel @Inject constructor(
     private val foodRepository: FoodRepository,
     private val grillyRepository: GrillyRepository,
     deviceStore: DeviceStore,
+    private val userMessages: UserMessages,
 ) : ViewModel() {
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
@@ -51,13 +54,23 @@ class MeatLibraryViewModel @Inject constructor(
     fun setSearchQuery(q: String) { _searchQuery.value = q }
     fun setCategory(cat: String?) { _selectedCategory.value = cat }
 
+    private val _assigning = MutableStateFlow(false)
+    val assigning = _assigning.asStateFlow()
+
     /**
      * Names the probe after the food and sets a target alarm with a zero minimum.
      * The doneness minimum is a serving suggestion. Probe type and calibration are preserved.
      */
-    fun assignToProbe(probeId: Int, food: FoodItem, targetC: Int) {
+    fun assignToProbe(probeId: Int, food: FoodItem, targetC: Int, onSuccess: () -> Unit) {
+        if (_assigning.value) return
+        _assigning.value = true
         viewModelScope.launch {
-            grillyRepository.patchProbe(ProbePatch(probeId, food.nameDe, targetC.toFloat(), 0f))
+            val result = try {
+                grillyRepository.patchProbe(ProbePatch(probeId, food.nameDe, targetC.toFloat(), 0f))
+            } finally {
+                _assigning.value = false
+            }
+            if (result.isSuccess) onSuccess() else userMessages.show(R.string.error_assign_food)
         }
     }
 }

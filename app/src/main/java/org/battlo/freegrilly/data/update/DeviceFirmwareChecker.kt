@@ -9,8 +9,7 @@ import javax.inject.Singleton
  * §8 — Checks for firmware updates for the physical grill device.
  *
  * Fetches the latest release from [BattloXX/Free-Grilly][GITHUB_OWNER]/[GITHUB_REPO].
- * Returns [DeviceFirmwareInfo] if a newer firmware is available (compared to the device's
- * current firmware version from /api/info), or null if already up-to-date or on error.
+ * Compares the release with the device's firmware version from /api/info.
  *
  * Only called when the device reports the `ota` capability.
  * Reuses [GitHubApiService] (same client pointed at api.github.com, separate from device Retrofit).
@@ -22,37 +21,23 @@ class DeviceFirmwareChecker @Inject constructor(
     private val deviceApiHolder: GrillyDeviceApiHolder,
 ) {
 
-    /**
-     * Checks the latest firmware release against the device's current firmware version.
-     * @return [DeviceFirmwareInfo] if an update is available, null otherwise.
-     */
-    suspend fun checkForFirmwareUpdate(): DeviceFirmwareInfo? {
+    suspend fun checkForFirmwareUpdate(): UpdateCheckResult<DeviceFirmwareInfo> {
         val source = deviceApiHolder.api.firmwareUpdateSource
-        val release = runCatching {
-            api.getLatestRelease(source.owner, source.repository)
-        }.getOrNull() ?: return null
-
-        if (release.draft || release.prerelease) return null
-
-        val remoteVersion = release.tagName.trimStart('v')
-
-        // Get the current firmware version from the connected device
-        val deviceInfo = repository.getDeviceInfo() ?: return null
-        val localVersion = deviceInfo.firmwareVersion.trimStart('v')
-
-        if (!isNewer(remote = remoteVersion, local = localVersion)) return null
-
-        // Find the .bin asset (ElegantOTA firmware binary)
-        val binAsset = selectFirmwareAsset(release.assets, source.otaOnlyAsset) ?: return null
-
-        return DeviceFirmwareInfo(
-            version = remoteVersion,
-            releaseNotes = release.body,
-            downloadUrl = binAsset.downloadUrl,
-            assetSizeBytes = binAsset.size,
-            releasePageUrl = release.htmlUrl,
-            currentDeviceVersion = localVersion,
-        )
+        return checkRelease(
+            fetchRelease = { api.getLatestRelease(source.owner, source.repository) },
+            findAsset = { selectFirmwareAsset(it, source.otaOnlyAsset) },
+            currentVersion = { repository.getDeviceInfo()?.firmwareVersion?.trimStart('v') },
+            isNewer = ::isNewer,
+        ) { release, binary, remote, local ->
+            DeviceFirmwareInfo(
+                version = remote,
+                releaseNotes = release.body,
+                downloadUrl = binary.downloadUrl,
+                assetSizeBytes = binary.size,
+                releasePageUrl = release.htmlUrl,
+                currentDeviceVersion = local,
+            )
+        }
     }
 
     internal fun isNewer(remote: String, local: String): Boolean {

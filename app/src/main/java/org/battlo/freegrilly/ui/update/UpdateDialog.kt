@@ -194,13 +194,13 @@ fun UpdateSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            state.message,
+                            stringResource(state.messageRes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.ok))
+                        TextButton(onClick = if (state.retryCheck) onCheckUpdate else onDismiss) {
+                            Text(stringResource(if (state.retryCheck) R.string.retry else R.string.ok))
                         }
                     }
                 }

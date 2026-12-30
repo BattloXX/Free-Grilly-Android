@@ -30,6 +30,7 @@ fun MeatLibraryScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val foods by viewModel.filteredFoods.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
+    val assigning by viewModel.assigning.collectAsStateWithLifecycle()
     var expandedFoodId by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
@@ -75,11 +76,11 @@ fun MeatLibraryScreen(
                     unit = unit,
                     targetProbeId = targetProbeId,
                     isExpanded = expandedFoodId == food.id,
+                    assigning = assigning,
                     onToggle = { expandedFoodId = if (expandedFoodId == food.id) null else food.id },
                     onAssign = { doneness ->
                         if (targetProbeId != null) {
-                            viewModel.assignToProbe(targetProbeId, food, doneness.targetC)
-                            onBack()
+                            viewModel.assignToProbe(targetProbeId, food, doneness.targetC, onBack)
                         }
                     },
                 )
@@ -94,6 +95,7 @@ private fun FoodItemCard(
     unit: String,
     targetProbeId: Int?,
     isExpanded: Boolean,
+    assigning: Boolean,
     onToggle: () -> Unit,
     onAssign: (DonenessLevel) -> Unit,
 ) {
@@ -131,7 +133,7 @@ private fun FoodItemCard(
                             )
                         }
                         if (targetProbeId != null) {
-                            TextButton(onClick = { onAssign(doneness) }) {
+                            TextButton(onClick = { onAssign(doneness) }, enabled = !assigning) {
                                 Text(stringResource(R.string.assign))
                             }
                         }

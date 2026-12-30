@@ -22,19 +22,20 @@ import org.battlo.freegrilly.ui.update.UpdateViewModel
 fun SettingsScreen(
     onBack: () -> Unit,
     onNavigateToOnboarding: () -> Unit,
+    onExitDemo: () -> Unit,
     onNavigateToStatus: () -> Unit = {},
     onNavigateToDeviceSelector: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     updateViewModel: UpdateViewModel = hiltViewModel(),
 ) {
     val unit by viewModel.unit.collectAsStateWithLifecycle()
-    val unitChangeFailed by viewModel.unitChangeFailed.collectAsStateWithLifecycle()
     val backgroundMonitoring by viewModel.backgroundMonitoring.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val isDemoMode by viewModel.isDemoMode.collectAsStateWithLifecycle()
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
     val supportsPowerSaving by viewModel.supportsPowerSaving.collectAsStateWithLifecycle()
     val powerSaving by viewModel.powerSaving.collectAsStateWithLifecycle()
+    val savingPower by viewModel.savingPower.collectAsStateWithLifecycle()
 
     // Load current power-saving state from device when screen enters composition
     LaunchedEffect(supportsPowerSaving) {
@@ -65,14 +66,6 @@ fun SettingsScreen(
                     selected = unit == "fahrenheit",
                     onClick = { viewModel.setUnit("fahrenheit") },
                     label = { Text("°F (Fahrenheit)") },
-                )
-            }
-
-            if (unitChangeFailed) {
-                Text(
-                    stringResource(R.string.settings_unit_change_failed),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
                 )
             }
 
@@ -115,7 +108,7 @@ fun SettingsScreen(
                 Card {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.demo_mode_active))
-                        Button(onClick = { viewModel.exitDemoMode(); onNavigateToOnboarding() }) {
+                        Button(onClick = { viewModel.exitDemoMode(onExitDemo) }) {
                             Text(stringResource(R.string.exit_demo_mode))
                         }
                     }
@@ -188,7 +181,7 @@ fun SettingsScreen(
                     Switch(
                         checked = powerSaving ?: false,
                         onCheckedChange = { viewModel.setPowerSaving(it) },
-                        enabled = powerSaving != null,
+                        enabled = powerSaving != null && !savingPower,
                     )
                 }
             }

@@ -18,9 +18,13 @@ class GrillyDeviceApiHolder @Inject constructor(
 
     fun selectForFirmware(firmware: String?) {
         val plus = firmware.equals("grilly-plus", ignoreCase = true)
-        selected = if (plus) grillyPlus else freeGrilly
-        firmwareVariant = if (plus) FirmwareVariant.GRILLY_PLUS else FirmwareVariant.FREE_GRILLY
+        restore(if (plus) grillyPlus else freeGrilly)
     }
 
-    fun selectDemo() { selected = demo; firmwareVariant = FirmwareVariant.FREE_GRILLY }
+    fun restore(adapter: GrillyDeviceApi) {
+        selected = adapter
+        firmwareVariant = if (adapter === grillyPlus) FirmwareVariant.GRILLY_PLUS else FirmwareVariant.FREE_GRILLY
+    }
+
+    fun selectDemo() = restore(demo)
 }

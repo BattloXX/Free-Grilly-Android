@@ -61,6 +61,11 @@ fun DashboardScreen(
                         Spacer(Modifier.height(16.dp))
                         Text(stringResource(R.string.connecting))
                         Spacer(Modifier.height(16.dp))
+                        if (onNavigateToDeviceSelector != null) {
+                            OutlinedButton(onClick = onNavigateToDeviceSelector) {
+                                Text(stringResource(R.string.connect_existing_device))
+                            }
+                        }
                         TextButton(onClick = { viewModel.enableDemoMode() }) {
                             Text(stringResource(R.string.use_demo_mode))
                         }
