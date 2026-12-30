@@ -34,18 +34,29 @@ class MainViewModel @Inject constructor(
 
     val appTheme = deviceStore.appTheme.stateIn(viewModelScope, SharingStarted.Eagerly, AppTheme.DARK)
 
+    private var checkedAtLaunch = false
+
     init {
         viewModelScope.launch {
-            val uuid = deviceStore.selectedDeviceUuid.first()
-            if (deviceStore.isDemoMode.first() || uuid == "demo") {
-                deviceConnector.enterDemo(persist = false)
-                _startDestination.value = "dashboard"
-            } else {
-                val device = deviceStore.knownDevices.first().firstOrNull { it.uuid == uuid }
-                _startDestination.value = if (device != null) "dashboard" else "device_selector"
-                if (device != null) deviceConnector.reconnect(device, restoreOnLaunch = true)
+            try {
+                val uuid = deviceStore.selectedDeviceUuid.first()
+                if (deviceStore.isDemoMode.first() || uuid == "demo") {
+                    deviceConnector.enterDemo(persist = false)
+                    _startDestination.value = "dashboard"
+                } else {
+                    val device = deviceStore.knownDevices.first().firstOrNull { it.uuid == uuid }
+                    _startDestination.value = if (device != null) "dashboard" else "device_selector"
+                    if (device != null) deviceConnector.reconnect(device, restoreOnLaunch = true)
+                }
+            } finally {
+                checkedAtLaunch = true
             }
         }
+    }
+
+    fun onAppOpened() {
+        if (!checkedAtLaunch) return
+        viewModelScope.launch { monitoringController.startOnAppOpen(allowFirstStart = false) }
     }
 
     override fun onCleared() {

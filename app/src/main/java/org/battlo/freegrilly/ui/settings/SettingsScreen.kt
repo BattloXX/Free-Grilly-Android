@@ -1,5 +1,9 @@
 package org.battlo.freegrilly.ui.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,9 +11,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.AppTheme
@@ -161,6 +168,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (backgroundMonitoring) BatteryOptimizationWarning()
                 AlarmNotificationWarning()
                 OutlinedButton(
                     onClick = onNavigateToStatus,
@@ -227,6 +235,35 @@ fun SettingsScreen(
 
             // §8 — Device OTA firmware update (only visible when device declares ota capability)
             DeviceOtaSection()
+        }
+    }
+}
+
+
+@Composable
+private fun BatteryOptimizationWarning() {
+    val context = LocalContext.current
+    val powerManager = remember(context) { context.getSystemService(PowerManager::class.java) }
+    var optimized by remember(context) {
+        mutableStateOf(powerManager?.isIgnoringBatteryOptimizations(context.packageName) == false)
+    }
+    var settingsUnavailable by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        optimized = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == false
+    }
+    if (optimized) {
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.monitor_battery_optimization_hint))
+                OutlinedButton(onClick = {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: ActivityNotFoundException) {
+                        settingsUnavailable = true
+                    }
+                }) { Text(stringResource(R.string.monitor_battery_optimization_settings)) }
+                if (settingsUnavailable) Text(stringResource(R.string.system_settings_unavailable))
+            }
         }
     }
 }

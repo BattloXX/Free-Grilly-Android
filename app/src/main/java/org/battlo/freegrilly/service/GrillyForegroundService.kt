@@ -34,6 +34,7 @@ class GrillyForegroundService : Service() {
     @Inject lateinit var alarmController: AlarmController
     @Inject lateinit var monitoringController: MonitoringController
 
+    private var startReported = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var monitoringJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -46,13 +47,13 @@ class GrillyForegroundService : Service() {
             monitoringJob?.cancel()
             alarmController.clearConnectionLost()
             alarmController.acknowledge(null)
-            stopSelf()
+            serviceScope.launch {
+                monitoringController.stop()
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
-        if (monitoringJob != null) {
-            if (!monitoringController.onStarted()) stopSelf()
-            return START_NOT_STICKY
-        }
+        if (monitoringJob != null) return START_NOT_STICKY
         try {
             val notification = alarmController.buildForegroundNotification()
             ServiceCompat.startForeground(
@@ -60,19 +61,21 @@ class GrillyForegroundService : Service() {
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0,
             )
             acquireLocks()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("GrillyForegroundService", "Could not start foreground service", e)
-            monitoringController.onStarted()
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!monitoringController.onStarted() || repository.isDemo.value) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        monitoringController.setRunning(true)
-        repository.startPolling()
         monitoringJob = serviceScope.launch {
+            val started = monitoringController.onStarted()
+            startReported = true
+            if (!started || repository.isDemo.value) {
+                stopSelf()
+                return@launch
+            }
+            repository.startPolling()
             var autoStop = MonitorAutoStop.State(noProbesSince = SystemClock.elapsedRealtime())
             val connectionAlert = MonitorConnectionAlert()
             var text = getString(R.string.foreground_notification_text)
@@ -119,7 +122,7 @@ class GrillyForegroundService : Service() {
                 if (stopReason != null) {
                     alarmController.clearConnectionLost()
                     alarmController.showMonitoringEnded(stopReason == MonitorAutoStop.Reason.DISCONNECTED)
-                    stopSelf()
+                    monitoringController.stop()
                     break
                 }
                 if (connectionAlert.tick(now) == MonitorConnectionAlert.Change.SHOW) {
@@ -159,7 +162,8 @@ class GrillyForegroundService : Service() {
 
     override fun onDestroy() {
         serviceScope.cancel()
-        monitoringController.setRunning(false)
+        if (!startReported) monitoringController.onStartFailed()
+        monitoringController.onDestroyed()
         runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
         alarmController.clearConnectionLost()

@@ -6,6 +6,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.StringWriter
+import java.time.ZoneId
 import java.util.Locale
 
 class SessionCsvTest {
@@ -18,15 +19,15 @@ class SessionCsvTest {
                 TempSampleEntity(sessionId = 1, probeId = 1, tsMs = 0, tempCx10 = 630),
                 TempSampleEntity(sessionId = 1, probeId = 2, tsMs = 1_000, tempCx10 = -400),
             ),
-            "fahrenheit", Locale.GERMANY,
+            "fahrenheit", Locale.GERMANY, ZoneId.of("Europe/Vienna"),
         ) { id -> if (id == 1) "Keule; \"links\"\noben" else "  =1+1" }
 
         val csv = writer.toString()
         assertArrayEquals(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()), csv.toByteArray(Charsets.UTF_8).copyOf(3))
         assertEquals(
             "\uFEFF\"Zeit\";\"Sonde\";\"Temperatur (°F)\"\r\n" +
-                "\"1970-01-01T00:00:00Z\";\"Keule; \"\"links\"\"\noben\";145,4\r\n" +
-                "\"1970-01-01T00:00:01Z\";\"'  =1+1\";-40,0\r\n",
+                "\"1970-01-01 01:00:00\";\"Keule; \"\"links\"\"\noben\";145,4\r\n" +
+                "\"1970-01-01 01:00:01\";\"'  =1+1\";-40,0\r\n",
             csv,
         )
     }
@@ -38,9 +39,9 @@ class SessionCsvTest {
         writeSessionCsv(
             writer, listOf("Time", "Probe", "Temperature (°C)"),
             names.indices.map { TempSampleEntity(sessionId = 1, probeId = it, tsMs = 0, tempCx10 = 625) },
-            "celcius", Locale.UK, names::get,
+            "celcius", Locale.UK, ZoneId.of("Europe/Vienna"), names::get,
         )
-        val expected = names.joinToString("") { "\"1970-01-01T00:00:00Z\";\"'$it\";62.5\r\n" }
+        val expected = names.joinToString("") { "\"1970-01-01 01:00:00\";\"'$it\";62.5\r\n" }
         assertEquals(expected, writer.toString().substringAfter("\r\n"))
     }
 }

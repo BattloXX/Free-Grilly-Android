@@ -20,13 +20,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.data.history.MeasurementSummary
 import org.battlo.freegrilly.data.history.SessionProbeEntity
 import org.battlo.freegrilly.data.history.SessionSummary
 import org.battlo.freegrilly.data.history.canDeleteSession
 import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.ui.components.CompactHeader
-import org.battlo.freegrilly.ui.components.TimeSeriesChart
+import org.battlo.freegrilly.ui.probedetail.ProbeHistoryChart
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import java.text.DateFormat
 import java.util.Date
@@ -267,24 +268,12 @@ private fun SessionCharts(
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
         Text(name, style = MaterialTheme.typography.labelLarge)
         if (chart != null) MeasurementLabels(chart.measurements, unit)
-        if (target != null) {
-            Text(stringResource(R.string.probe_target_value, TempUtils.format(target, unit)), style = MaterialTheme.typography.bodySmall)
-        }
-        if (minimum != null) {
-            Text(stringResource(R.string.history_minimum, TempUtils.format(minimum, unit)), style = MaterialTheme.typography.bodySmall)
-        }
-        if (chart != null && chart.points.size > 1) {
-            val displayPoints = remember(chart.points, unit) {
-                chart.points.map { it.copy(value = TempUtils.displayTemp(it.value, unit)) }
-            }
-            TimeSeriesChart(
-                data = displayPoints,
-                targetTemp = target?.let { TempUtils.displayTemp(it, unit) },
-                minimumTemp = minimum?.let { TempUtils.displayTemp(it, unit) },
+        if (chart != null) {
+            ProbeHistoryChart(
+                samples = chart.samples,
+                probe = Probe(id = probeId, targetTemperatureC = target, minimumTemperatureC = minimum),
+                unit = unit,
                 color = LocalGrillyColors.current.emberOrange,
-                modifier = Modifier.fillMaxWidth(),
-                strokeWidth = 2f,
-                plotHeight = 140.dp,
             )
         }
     }
