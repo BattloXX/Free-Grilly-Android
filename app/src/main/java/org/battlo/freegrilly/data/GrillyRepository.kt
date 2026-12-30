@@ -39,6 +39,7 @@ class GrillyRepository @Inject constructor(
 
     // RAM buffer feeds the compact dashboard sparkline (recent live values).
     private val historyBuffers = mutableMapOf<Int, ArrayDeque<Float>>()
+    private val progressStarts = mutableMapOf<Int, Float>()
     private val bufferCapacity = 600
 
     // Durable history (Room): one sample per connected probe every PERSIST_INTERVAL_MS, tied
@@ -75,7 +76,7 @@ class GrillyRepository @Inject constructor(
         _features.value = DeviceFeatures.from(activeCapabilities)
     }
 
-    private val _statusFlow = MutableStateFlow<GrillyUiState>(GrillyUiState.Loading)
+    private val _statusFlow = MutableStateFlow<GrillyUiState>(GrillyUiState.Loading())
     val statusFlow: StateFlow<GrillyUiState> = _statusFlow.asStateFlow()
 
     private val pollMutex = Mutex()
@@ -86,6 +87,7 @@ class GrillyRepository @Inject constructor(
     private var pollingJob: Job? = null
     private var pollingPaused = true
     private var activeDeviceUuid: String? = null
+    private var lastReading: GrillyUiState.Connected? = null
     private var seedOnNextPoll = false
     private val _isDemo = MutableStateFlow(false)
     val isDemo: StateFlow<Boolean> = _isDemo.asStateFlow()
@@ -110,15 +112,32 @@ class GrillyRepository @Inject constructor(
                         val status = pollDevice(adapter, demo) { reading ->
                             appendAndPersist(checkNotNull(deviceUuid), reading)
                         }
+                        val readingAtMs = System.currentTimeMillis()
                         consecutiveFailures = 0
                         synchronized(this@GrillyRepository) {
                             pollContext.ensureActive()
                             alarmController.onReading(status.probes, status.temperatureUnit, demo)
-                            _statusFlow.value = if (demo) GrillyUiState.Demo(status) else GrillyUiState.Connected(
-                                status = status,
-                                deviceUuid = checkNotNull(deviceUuid),
-                                history = synchronized(historyBuffers) { historyBuffers.mapValues { it.value.toList() } },
-                            )
+                            val starts = synchronized(historyBuffers) {
+                                progressStarts.keys.retainAll(status.probes.filter { it.connected }.map { it.id }.toSet())
+                                status.probes.forEach { probe ->
+                                    val temperature = probe.temperatureC
+                                    if (probe.connected && temperature != null && temperature.isFinite()) {
+                                        progressStarts.getOrPut(probe.id) { temperature }
+                                    }
+                                }
+                                progressStarts.toMap()
+                            }
+                            _statusFlow.value = if (demo) {
+                                GrillyUiState.Demo(status, readingAtMs, starts)
+                            } else {
+                                GrillyUiState.Connected(
+                                    status = status,
+                                    deviceUuid = checkNotNull(deviceUuid),
+                                    history = synchronized(historyBuffers) { historyBuffers.mapValues { it.value.toList() } },
+                                    readingAtMs = readingAtMs,
+                                    progressStarts = starts,
+                                ).also { lastReading = it }
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -127,7 +146,7 @@ class GrillyRepository @Inject constructor(
                         synchronized(this@GrillyRepository) {
                             pollContext.ensureActive()
                             if (!demo && consecutiveFailures >= MAX_POLL_FAILURES) {
-                                _statusFlow.value = GrillyUiState.Disconnected
+                                _statusFlow.value = GrillyUiState.Disconnected(lastReading)
                             }
                         }
                     }
@@ -145,11 +164,16 @@ class GrillyRepository @Inject constructor(
         pollingJob = null
     }
 
-    suspend fun pauseForConnectionChange(clearAlarms: Boolean, resetHistory: Boolean) {
+    suspend fun pauseForConnectionChange(
+        clearAlarms: Boolean,
+        resetHistory: Boolean,
+        keepDisconnectedReading: Boolean = false,
+    ) {
         synchronized(this) {
             pollingPaused = true
             cancelPolling()
-            _statusFlow.value = GrillyUiState.Loading
+            val offline = _statusFlow.value as? GrillyUiState.Disconnected
+            _statusFlow.value = GrillyUiState.Loading(offline?.takeIf { keepDisconnectedReading })
         }
         // Wait for any in-flight database write before the selected device or host can change.
         pollMutex.withLock {
@@ -158,7 +182,10 @@ class GrillyRepository @Inject constructor(
                 alarmController.clearMonitoringNotices()
             }
             if (resetHistory) {
-                synchronized(historyBuffers) { historyBuffers.clear() }
+                synchronized(historyBuffers) {
+                    historyBuffers.clear()
+                    progressStarts.clear()
+                }
                 lastPersistMs = 0L
                 currentSessionId = null
                 currentFirmwareSessionId = null
@@ -175,10 +202,14 @@ class GrillyRepository @Inject constructor(
         unreachable: Boolean = false,
     ) {
         val poll = demo || deviceUuid != null
+        val sameDevice = !demo && deviceUuid != null && activeDeviceUuid == deviceUuid
+        val retryReading = (_statusFlow.value as? GrillyUiState.Loading)?.retryReading?.takeIf { sameDevice }
+        if (!sameDevice) lastReading = null
         activeDeviceUuid = deviceUuid
         _isDemo.value = demo
         _statusFlow.value = if (demo) GrillyUiState.Demo()
-            else if (poll && !unreachable) GrillyUiState.Loading else GrillyUiState.Disconnected
+            else if (poll && !unreachable) GrillyUiState.Loading(retryReading)
+            else GrillyUiState.Disconnected(lastReading)
         seedOnNextPoll = seedHistory && !demo
         pollingPaused = !poll
         if (poll) startPolling()
@@ -230,6 +261,9 @@ class GrillyRepository @Inject constructor(
                 ))
             }.onFailure { if (it is CancellationException) throw it }.getOrDefault(-1L)
         }
+        if (sessionId != null && decision.action != SessionAction.KEEP_CURRENT) {
+            synchronized(historyBuffers) { progressStarts.clear() }
+        }
         currentSessionId = id
         // A missing optional field must not erase a previously seen firmware id: if it returns
         // on a later poll we still need to detect a true id transition.
@@ -248,6 +282,10 @@ class GrillyRepository @Inject constructor(
             if (!activeCapabilities.supports(Capabilities.HISTORY)) return
             val series = runCatching { deviceApiHolder.api.history() }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return
             synchronized(historyBuffers) {
+                series.groupBy { it.probeId }.forEach { (probeId, tiers) ->
+                    val first = tiers.flatMap { it.points }.minByOrNull { it.timestampMs }
+                    first?.temperatureC?.takeIf { it.isFinite() }?.let { progressStarts.putIfAbsent(probeId, it) }
+                }
                 series.filter { it.tier == org.battlo.freegrilly.data.device.model.HistoryTier.FINE }.forEach { item ->
                     val buffer = historyBuffers.getOrPut(item.probeId) { ArrayDeque(bufferCapacity) }
                     buffer.clear()
@@ -380,7 +418,10 @@ class GrillyRepository @Inject constructor(
 
     suspend fun clearHistory(probeId: Int): Result<Unit> = runCatching {
         check(activeCapabilities.hasFlag(Capabilities.CLEAR_HISTORY))
-        deviceApiHolder.api.clearHistory(probeId)
+        pollMutex.withLock {
+            deviceApiHolder.api.clearHistory(probeId)
+            synchronized(historyBuffers) { progressStarts -= probeId }
+        }
     }.onFailure { if (it is CancellationException) throw it }
 
 }

@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.data.Capabilities
+import org.battlo.freegrilly.data.supports
 import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
@@ -26,6 +28,8 @@ class DashboardViewModel @Inject constructor(
     val unacknowledgedAlarms = alarmController.unacknowledged
 
     val uiState: StateFlow<GrillyUiState> = repository.statusFlow
+    val supportsEta = repository.capabilitiesFlow.map { it.supports(Capabilities.ETA) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "celcius")

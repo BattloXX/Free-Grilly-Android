@@ -4,14 +4,23 @@ import kotlinx.serialization.Serializable
 import org.battlo.freegrilly.data.device.model.GrillState
 
 sealed interface GrillyUiState {
-    object Loading : GrillyUiState
+    data class Loading(val retryReading: Disconnected? = null) : GrillyUiState
     data class Connected(
         val status: GrillState,
         val history: Map<Int, List<Float>>,
         val deviceUuid: String,
+        val readingAtMs: Long = 0L,
+        val progressStarts: Map<Int, Float> = emptyMap(),
     ) : GrillyUiState
-    object Disconnected : GrillyUiState
-    data class Demo(val status: GrillState? = null) : GrillyUiState
+    data class Disconnected(
+        val lastReading: Connected? = null,
+        val lastSeenAtMs: Long? = lastReading?.readingAtMs,
+    ) : GrillyUiState
+    data class Demo(
+        val status: GrillState? = null,
+        val readingAtMs: Long = 0L,
+        val progressStarts: Map<Int, Float> = emptyMap(),
+    ) : GrillyUiState
 }
 
 enum class FirmwareVariant { FREE_GRILLY, GRILLY_PLUS, ORIGINAL }

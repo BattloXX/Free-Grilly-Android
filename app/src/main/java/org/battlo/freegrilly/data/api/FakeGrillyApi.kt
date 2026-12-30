@@ -6,24 +6,43 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.RequestBody
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.api.models.*
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Singleton
-class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService {
-    @Inject constructor(@ApplicationContext context: Context) : this({
-        ContextCompat.getString(context, R.string.demo_range_probe_name)
+class FakeGrillyApi private constructor(
+    private val defaultProbeName: (Int) -> String,
+) : GrillyApiService {
+    constructor(rangeProbeName: () -> String) : this({ id: Int ->
+        if (id == 2) rangeProbeName() else ""
+    })
+
+    @Inject constructor(@ApplicationContext context: Context) : this({ id: Int ->
+        when (id) {
+            1 -> ContextCompat.getString(context, R.string.demo_probe_1_name)
+            2 -> ContextCompat.getString(context, R.string.demo_range_probe_name)
+            3 -> ContextCompat.getString(context, R.string.demo_probe_3_name)
+            else -> ""
+        }
     })
 
     private var callCount = 0
     private val startTemp = mapOf(1 to 65f, 2 to 115f, 3 to 20f)
-    private val targetTemp = mapOf(1 to 72f, 2 to 130f, 3 to 63f)
-    private val minimumTemp = mapOf(2 to 100f)
-    private val probeNames = mapOf(1 to "Hähnchenbrust", 3 to "Schweinenacken")
+    private val configurations = ConcurrentHashMap(
+        mapOf(
+            1 to ProbeConfig(id = 1, targetTemperature = 72f),
+            2 to ProbeConfig(id = 2, targetTemperature = 130f, minimumTemperature = 100f),
+            3 to ProbeConfig(id = 3, targetTemperature = 63f),
+        ),
+    )
 
-    private fun probeName(id: Int) = if (id == 2) rangeProbeName() else probeNames[id] ?: "Sonde $id"
+    private fun probeConfig(id: Int): ProbeConfig {
+        val config = configurations[id] ?: ProbeConfig(id = id)
+        return config.copy(name = config.name.ifBlank { defaultProbeName(id) })
+    }
 
     override suspend fun getGrillStatus(): GrillStatusResponse {
         callCount++
@@ -31,38 +50,37 @@ class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService
 
         val probes = (1..3).map { id ->
             val base = startTemp[id] ?: 20f
-            val target = targetTemp[id] ?: 80f
-            val minimum = minimumTemp[id] ?: 0f
+            val config = probeConfig(id)
+            val target = config.targetTemperature
+            val minimum = config.minimumTemperature
             val inRangeMode = minimum > 0f
-            val current = if (inRangeMode) min(base + elapsed * 0.3f, target - 1f)
-                else min(base + elapsed * 0.3f, target + 2f)
-            val atTarget = current >= target
+            val stopTemperature = when {
+                target <= 0f -> base + 15f
+                inRangeMode -> maxOf(base, target - 1f)
+                else -> maxOf(base, target + 2f)
+            }
+            val current = min(base + elapsed * 0.3f, stopTemperature)
+            val atTarget = target > 0f && !inRangeMode && current >= target
             ProbeStatus(
                 id = id,
-                name = probeName(id),
+                name = config.name,
                 connected = true,
                 temperature = (current * 10).roundToInt() / 10f,
                 targetTemperature = target,
                 minimumTemperature = minimum,
                 alarm = atTarget,
                 etaSeconds = when {
-                    inRangeMode -> -1
+                    inRangeMode || target <= 0f -> -1
                     atTarget -> 0
                     else -> ((target - current) / 0.3f * 60).toInt()
-                }
+                },
+                etaRough = !inRangeMode && target > 0f && current < target - 5f,
             )
-        } + listOf(
-            ProbeStatus(id = 4, name = "", connected = false, temperature = 0f,
-                targetTemperature = 0f, minimumTemperature = 0f, alarm = false, etaSeconds = -1),
-            ProbeStatus(id = 5, name = "", connected = false, temperature = 0f,
-                targetTemperature = 0f, minimumTemperature = 0f, alarm = false, etaSeconds = -1),
-            ProbeStatus(id = 6, name = "", connected = false, temperature = 0f,
-                targetTemperature = 0f, minimumTemperature = 0f, alarm = false, etaSeconds = -1),
-            ProbeStatus(id = 7, name = "", connected = false, temperature = 0f,
-                targetTemperature = 0f, minimumTemperature = 0f, alarm = false, etaSeconds = -1),
-            ProbeStatus(id = 8, name = "", connected = false, temperature = 0f,
-                targetTemperature = 0f, minimumTemperature = 0f, alarm = false, etaSeconds = -1)
-        )
+        } + (4..8).map { id ->
+            val config = probeConfig(id)
+            ProbeStatus(id = id, name = config.name, targetTemperature = config.targetTemperature,
+                minimumTemperature = config.minimumTemperature)
+        }
 
         return GrillStatusResponse(
             name = "Demo Griller",
@@ -78,16 +96,11 @@ class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService
         )
     }
 
-    override suspend fun getProbes(): List<ProbeConfig> = (1..3).map { id ->
-        ProbeConfig(
-            id = id,
-            name = probeName(id),
-            targetTemperature = targetTemp[id] ?: 80f,
-            minimumTemperature = minimumTemp[id] ?: 0f
-        )
-    }
+    override suspend fun getProbes(): List<ProbeConfig> = (1..8).map(::probeConfig)
 
-    override suspend fun updateProbes(probes: List<ProbeConfig>) = Unit
+    override suspend fun updateProbes(probes: List<ProbeConfig>) {
+        probes.forEach { configurations[it.resolvedId] = it }
+    }
 
     override suspend fun getSettings() = DeviceSettings(
         grillName = "Demo Griller",
@@ -107,7 +120,7 @@ class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService
                 val base = startTemp[id] ?: 20f
                 ProbeHistory(
                     id = id,
-                    name = probeName(id),
+                    name = probeConfig(id).name,
                     history = historyPoints.map { sec ->
                         ((base + sec * 0.003f) * 10).roundToInt()
                     }

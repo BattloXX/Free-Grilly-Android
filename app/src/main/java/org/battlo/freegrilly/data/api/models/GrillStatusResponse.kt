@@ -59,7 +59,8 @@ data class ProbeStatus(
     @SerialName("minimum_temperature") val minimumTemperature: Float? = 0f,
     val alarm: Boolean = false,
     @SerialName("eta_seconds") val etaSeconds: Int = -1,
-    @SerialName("lid_open") val lidOpen: Boolean = false
+    @SerialName("lid_open") val lidOpen: Boolean = false,
+    @SerialName("eta_rough") val etaRough: Boolean = false,
 ) {
     val resolvedId: Int get() = id.takeIf { it != 0 } ?: probeId
     val resolvedTemperature: Float get() = temperature ?: 0f

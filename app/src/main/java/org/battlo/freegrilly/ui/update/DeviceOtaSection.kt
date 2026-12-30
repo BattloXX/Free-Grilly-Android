@@ -46,7 +46,7 @@ fun DeviceOtaSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Default.SystemUpdate, contentDescription = null,
-                tint = LocalGrillyColors.current.emberOrange, modifier = Modifier.padding(end = 8.dp),
+                tint = LocalGrillyColors.current.accentText, modifier = Modifier.padding(end = 8.dp),
             )
             Text(
                 stringResource(R.string.settings_device_ota),

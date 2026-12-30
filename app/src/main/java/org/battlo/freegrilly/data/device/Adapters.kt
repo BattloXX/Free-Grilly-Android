@@ -66,7 +66,7 @@ internal fun GrillStatusResponse.state(identity: DeviceIdentity) = GrillState(
 private fun ProbeStatus.probe(unit: String) = Probe(
     id = resolvedId, name = name, connected = connected, temperatureC = temperature?.let { TempUtils.toCelsius(it, unit) },
     targetTemperatureC = targetTemperature?.alarmThresholdC(unit), minimumTemperatureC = minimumTemperature?.alarmThresholdC(unit),
-    alarm = alarm, etaSeconds = etaSeconds.takeIf { it >= 0 }, lidOpen = lidOpen,
+    alarm = alarm, etaSeconds = etaSeconds.takeIf { it >= 0 }, lidOpen = lidOpen, etaRough = etaRough,
 )
 
 private fun ProbeConfig.probe(unit: String) = Probe(
@@ -247,7 +247,9 @@ class GrillyPlusApiAdapter @Inject constructor(service: GrillyApiService) : Retr
         // probe for its fine tier, retaining the plain response as a safe fallback.
         val coarse = service.getGrillyPlusHistory()
         val fine = service.getGrillStatus().probes.filter { it.connected }.flatMap { probe ->
-            runCatching { service.getGrillyPlusHistory(probe.resolvedId).probes }.getOrDefault(emptyList())
+            runCatching { service.getGrillyPlusHistory(probe.resolvedId).probes }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(emptyList())
         }
         return (coarse.probes + fine).flatMap { p -> listOfNotNull(
             p.fine?.let { HistorySeries(p.probeId, HistoryTier.FINE, GrillyPlusHistoryMapper.samples(p.probeId, it, now).map { s -> HistoryPoint(s.tsMs, s.tempCx10 / 10f) }) },

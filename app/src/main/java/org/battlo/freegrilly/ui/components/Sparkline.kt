@@ -1,6 +1,7 @@
 package org.battlo.freegrilly.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,8 +22,9 @@ fun Sparkline(
     modifier: Modifier = Modifier,
     strokeWidth: Float = 3f,
     minimumTemp: Float? = null,
+    rangeColor: Color = LocalGrillyColors.current.successGreen,
 ) {
-    val rangeColor = LocalGrillyColors.current.successGreen
+    val limitColor = MaterialTheme.colorScheme.outline
     val target = targetTemp?.takeIf { it > 0f }
     val minimum = minimumTemp?.takeIf { it > 0f && target != null }
     Canvas(modifier = modifier) {
@@ -36,7 +38,7 @@ fun Sparkline(
         fun yOf(value: Float): Float = height - ((value - scale.start) / range) * height
 
         if (minimum != null && target != null) {
-            drawAlarmRange(yOf(minimum), yOf(target), rangeColor)
+            drawAlarmRange(yOf(minimum), yOf(target), rangeColor, limitColor)
         }
         val path = Path()
         path.moveTo(xOf(0), yOf(data[0]))
@@ -45,11 +47,11 @@ fun Sparkline(
         }
         drawPath(path, color, style = Stroke(strokeWidth))
 
-        if (target != null && minimum == null) drawAlarmLimit(yOf(target))
+        if (target != null && minimum == null) drawAlarmLimit(yOf(target), limitColor)
     }
 }
 
-internal fun DrawScope.drawAlarmRange(minY: Float, maxY: Float, color: Color) {
+internal fun DrawScope.drawAlarmRange(minY: Float, maxY: Float, color: Color, limitColor: Color) {
     val top = minOf(minY, maxY)
     val bottom = maxOf(minY, maxY)
     drawRect(
@@ -57,14 +59,14 @@ internal fun DrawScope.drawAlarmRange(minY: Float, maxY: Float, color: Color) {
         topLeft = Offset(0f, top),
         size = Size(size.width, bottom - top),
     )
-    drawAlarmLimit(minY)
-    drawAlarmLimit(maxY)
+    drawAlarmLimit(minY, limitColor)
+    drawAlarmLimit(maxY, limitColor)
 }
 
-internal fun DrawScope.drawAlarmLimit(y: Float) {
+internal fun DrawScope.drawAlarmLimit(y: Float, color: Color) {
     if (y in 0f..size.height) {
         drawLine(
-            color = Color.White.copy(alpha = 0.3f),
+            color = color,
             start = Offset(0f, y),
             end = Offset(size.width, y),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 4f)),

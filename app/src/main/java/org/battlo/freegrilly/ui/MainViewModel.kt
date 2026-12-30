@@ -5,9 +5,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.data.AppTheme
 import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
@@ -28,6 +31,8 @@ class MainViewModel @Inject constructor(
     // Resolve the start destination once so selection changes keep the current navigation graph.
     private val _startDestination = MutableStateFlow<String?>(null)
     val startDestination: StateFlow<String?> = _startDestination.asStateFlow()
+
+    val appTheme = deviceStore.appTheme.stateIn(viewModelScope, SharingStarted.Eagerly, AppTheme.DARK)
 
     init {
         viewModelScope.launch {

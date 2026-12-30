@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -30,6 +31,7 @@ class DeviceStore @Inject constructor(
         val KEY_SELECTED_IP = stringPreferencesKey("selected_device_ip")
         val KEY_KNOWN_DEVICES = stringPreferencesKey("known_devices_json")
         val KEY_UNIT = stringPreferencesKey("temperature_unit")
+        val KEY_THEME = stringPreferencesKey("app_theme")
         val KEY_LANGUAGE = stringPreferencesKey("app_language")
         val KEY_BACKGROUND_MONITORING = booleanPreferencesKey("background_monitoring")
         val KEY_DEMO_MODE = booleanPreferencesKey("is_demo_mode")
@@ -46,6 +48,11 @@ class DeviceStore @Inject constructor(
     val temperatureUnit: Flow<String> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it[KEY_UNIT] ?: "celcius" }
+
+    val appTheme: Flow<AppTheme> = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { prefs -> AppTheme.entries.firstOrNull { it.name == prefs[KEY_THEME] } ?: AppTheme.DARK }
+        .distinctUntilChanged()
 
     val appLanguage: Flow<String> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
@@ -131,6 +138,7 @@ class DeviceStore @Inject constructor(
     }
 
     suspend fun setTemperatureUnit(unit: String) = dataStore.edit { it[KEY_UNIT] = unit }
+    suspend fun setAppTheme(theme: AppTheme) = dataStore.edit { it[KEY_THEME] = theme.name }
     suspend fun setAppLanguage(lang: String) = dataStore.edit { it[KEY_LANGUAGE] = lang }
     suspend fun setBackgroundMonitoring(enabled: Boolean) = dataStore.edit { it[KEY_BACKGROUND_MONITORING] = enabled }
     suspend fun setDemoMode(enabled: Boolean) = dataStore.edit {

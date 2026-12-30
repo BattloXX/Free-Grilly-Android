@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.AppTheme
 import org.battlo.freegrilly.ui.components.AlarmNotificationWarning
 import org.battlo.freegrilly.ui.components.CompactHeader
 import org.battlo.freegrilly.ui.update.DeviceOtaSection
@@ -19,6 +20,7 @@ import org.battlo.freegrilly.ui.update.UpdateSection
 import org.battlo.freegrilly.ui.update.UpdateViewModel
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun SettingsScreen(
     onBack: () -> Unit,
     onNavigateToOnboarding: () -> Unit,
@@ -28,6 +30,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     updateViewModel: UpdateViewModel = hiltViewModel(),
 ) {
+    val theme by viewModel.appTheme.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
     val backgroundMonitoring by viewModel.backgroundMonitoring.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
@@ -56,16 +59,16 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = unit == "celcius",
                     onClick = { viewModel.setUnit("celcius") },
-                    label = { Text("°C (Celsius)") },
+                    label = { Text(stringResource(R.string.unit_celsius)) },
                 )
                 FilterChip(
                     selected = unit == "fahrenheit",
                     onClick = { viewModel.setUnit("fahrenheit") },
-                    label = { Text("°F (Fahrenheit)") },
+                    label = { Text(stringResource(R.string.unit_fahrenheit)) },
                 )
             }
 
@@ -76,7 +79,7 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // MainActivity is an AppCompatActivity, so AppCompat recreates it automatically
                 // once setApplicationLocales() is called — no manual recreate() needed here.
                 FilterChip(
@@ -87,13 +90,35 @@ fun SettingsScreen(
                 FilterChip(
                     selected = language == "de",
                     onClick = { viewModel.setLanguage("de") },
-                    label = { Text("Deutsch") },
+                    label = { Text(stringResource(R.string.lang_german)) },
                 )
                 FilterChip(
                     selected = language == "en",
                     onClick = { viewModel.setLanguage("en") },
-                    label = { Text("English") },
+                    label = { Text(stringResource(R.string.lang_english)) },
                 )
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+            Text(
+                stringResource(R.string.settings_theme),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppTheme.entries.forEach { option ->
+                    val label = when (option) {
+                        AppTheme.SYSTEM -> R.string.lang_system
+                        AppTheme.LIGHT -> R.string.theme_light
+                        AppTheme.DARK -> R.string.theme_dark
+                    }
+                    FilterChip(
+                        selected = theme == option,
+                        onClick = { viewModel.setTheme(option) },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))

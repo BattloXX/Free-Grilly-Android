@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.NetworkWifi
 import androidx.compose.material.icons.filled.Add
@@ -25,6 +24,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.KnownDevice
+import org.battlo.freegrilly.ui.components.CompactHeader
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import org.battlo.freegrilly.util.Permissions
 import java.text.DateFormat
@@ -99,15 +99,10 @@ fun DeviceSelectorScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.select_device_title)) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                        }
-                    }
-                },
+            CompactHeader(
+                title = stringResource(R.string.select_device_title),
+                modifier = Modifier.statusBarsPadding(),
+                onBack = onBack,
             )
         },
         floatingActionButton = {
@@ -119,8 +114,9 @@ fun DeviceSelectorScreen(
                             startScan()
                         },
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(Icons.Default.NetworkWifi, contentDescription = null)
+                        Icon(Icons.Default.NetworkWifi, contentDescription = stringResource(R.string.scan_devices))
                     }
                     SmallFloatingActionButton(
                         onClick = {
@@ -128,15 +124,20 @@ fun DeviceSelectorScreen(
                             showManualDialog = true
                         },
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
+                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.manual_ip_title))
                     }
                 }
                 FloatingActionButton(
                     onClick = { showScanFab = !showScanFab },
                     containerColor = colors.emberOrange,
+                    contentColor = colors.onEmberOrange,
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = stringResource(if (showScanFab) R.string.close_device_options else R.string.add_device),
+                    )
                 }
             }
         },
@@ -303,14 +304,20 @@ private fun DeviceCard(
                 } else {
                     Button(
                         onClick = onConnect,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.emberOrange,
+                            contentColor = colors.onEmberOrange,
+                        ),
                     ) {
                         Text(stringResource(if (isSelected) R.string.device_selected else R.string.connect))
                     }
-                    IconButton(onClick = { showDeleteConfirm = true }) {
+                    IconButton(
+                        onClick = { showDeleteConfirm = true },
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.remove_device_named, device.name),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -354,7 +361,10 @@ private fun DiscoveredDeviceCard(
             } else {
                 Button(
                     onClick = onAdd,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.emberOrange,
+                        contentColor = colors.onEmberOrange,
+                    ),
                 ) {
                     Text(stringResource(R.string.connect))
                 }

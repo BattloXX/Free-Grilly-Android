@@ -42,7 +42,8 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         requestRuntimePermissions()
         setContent {
-            FreeGrillyTheme {
+            val theme by mainViewModel.appTheme.collectAsState()
+            FreeGrillyTheme(theme) {
                 val windowSizeClass = calculateWindowSizeClass(this)
                 val startDestination by mainViewModel.startDestination.collectAsState()
                 val destination = startDestination

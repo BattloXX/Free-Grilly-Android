@@ -112,7 +112,7 @@ fun UpdateSection(
                                         onDownload()
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange, contentColor = colors.onEmberOrange),
                             ) {
                                 Icon(Icons.Default.Download, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -147,7 +147,7 @@ fun UpdateSection(
                         LinearProgressIndicator(
                             progress = { state.progress / 100f },
                             modifier = Modifier.fillMaxWidth(),
-                            color = colors.emberOrange,
+                            color = colors.accentText,
                         )
                     }
                 }
@@ -172,7 +172,7 @@ fun UpdateSection(
                         Spacer(Modifier.width(8.dp))
                         Button(
                             onClick = { onInstall(state.downloadId) },
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange, contentColor = colors.onEmberOrange),
                         ) {
                             Icon(Icons.Default.InstallMobile, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
