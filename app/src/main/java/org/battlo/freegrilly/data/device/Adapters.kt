@@ -2,6 +2,7 @@ package org.battlo.freegrilly.data.device
 
 import android.util.Base64
 import java.io.File
+import kotlin.math.roundToInt
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -17,13 +18,21 @@ import okio.source
 import org.battlo.freegrilly.data.Capabilities
 import org.battlo.freegrilly.data.api.FakeGrillyApi
 import org.battlo.freegrilly.data.api.GrillyApiService
+import org.battlo.freegrilly.data.api.models.CancelTimerRequest
+import org.battlo.freegrilly.data.api.models.ConfiguredStep
 import org.battlo.freegrilly.data.api.models.DeviceInfo
+import org.battlo.freegrilly.data.api.models.GrillTimer
+import org.battlo.freegrilly.data.api.models.StartTimerRequest
+import org.battlo.freegrilly.data.api.models.StepSetting
 import org.battlo.freegrilly.data.api.models.GrillStatusResponse
 import org.battlo.freegrilly.data.api.models.GrillyPlusProbePatch
 import org.battlo.freegrilly.data.api.models.ProbeConfig
 import org.battlo.freegrilly.data.api.models.ProbeStatus
 import org.battlo.freegrilly.data.api.models.DeviceSettings as ApiDeviceSettings
+import org.battlo.freegrilly.data.device.model.CookStep
 import org.battlo.freegrilly.data.device.model.DeviceIdentity
+import org.battlo.freegrilly.data.device.model.DeviceTimer
+import org.battlo.freegrilly.data.device.model.StepAlert
 import org.battlo.freegrilly.data.device.model.DeviceSettings
 import org.battlo.freegrilly.data.device.model.DeviceWifiNetwork
 import org.battlo.freegrilly.data.device.model.Diagnostics
@@ -35,6 +44,10 @@ import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.data.device.model.ProbePatch
 import org.battlo.freegrilly.data.history.GrillyPlusHistoryMapper
 import org.battlo.freegrilly.domain.TempUtils
+import org.battlo.freegrilly.domain.MAX_COOK_STEPS
+import org.battlo.freegrilly.domain.validStepAction
+import org.battlo.freegrilly.domain.validStepTemperature
+import org.battlo.freegrilly.domain.validTimerName
 
 private fun DeviceInfo.identity() = DeviceIdentity(
     uuid = resolvedUuid, name = name, hostname = resolvedHostname,
@@ -55,6 +68,8 @@ internal fun GrillStatusResponse.state(identity: DeviceIdentity) = GrillState(
     wifiSignalDbm = wifiSignal,
     alarmActive = isAlarmSounding || alarmTimers != 0,
     timerActive = timers.any { !it.done },
+    timers = timers.filter { it.id in 1..255 }.map { it.deviceTimer() },
+    autoOffSeconds = autoOffInSeconds?.takeIf { it >= 0 },
     cookSessionId = resolvedCookSessionId,
     probes = probes.map { it.probe(temperatureUnit) },
     diagnostics = Diagnostics(
@@ -67,13 +82,34 @@ private fun ProbeStatus.probe(unit: String) = Probe(
     id = resolvedId, name = name, connected = connected, temperatureC = temperature?.let { TempUtils.toCelsius(it, unit) },
     targetTemperatureC = targetTemperature?.alarmThresholdC(unit), minimumTemperatureC = minimumTemperature?.alarmThresholdC(unit),
     alarm = alarm, etaSeconds = etaSeconds.takeIf { it >= 0 }, lidOpen = lidOpen, etaRough = etaRough,
+    stalled = stalled, lidOpenSupported = lidOpenReported != null, restMinutes = restMinutes,
+    nextStep = nextStep?.let { CookStep(it.action, TempUtils.toCelsius(it.temperature.toFloat(), unit)) },
+    stepAlert = stepAlert.takeIf { it >= 0 && stepAlertAction.isNotBlank() }?.let { StepAlert(it, stepAlertAction) },
 )
 
 private fun ProbeConfig.probe(unit: String) = Probe(
     id = resolvedId, name = name, type = probeType.ifBlank { type },
     targetTemperatureC = targetTemperature.alarmThresholdC(unit), minimumTemperatureC = minimumTemperature.alarmThresholdC(unit),
     calibrationOffsetC = offsetCelcius,
+    restMinutes = restMinutes,
+    steps = steps?.map { CookStep(it.action, TempUtils.toCelsius(it.temperature.toFloat(), unit), it.ignored) },
 )
+
+private fun GrillTimer.deviceTimer() = DeviceTimer(
+    id, name, remainingSeconds, lengthSeconds, done, probe.takeIf { it in 1..8 },
+)
+
+internal fun CookStep.deviceStep(unit: String): StepSetting =
+    StepSetting(action, TempUtils.displayTemp(temperatureC, unit).roundToInt())
+
+internal fun validDeviceSteps(steps: List<StepSetting>, current: ProbeConfig): Boolean =
+    current.targetTemperature > 0f && current.minimumTemperature <= 0f && steps.size <= MAX_COOK_STEPS &&
+        steps.all { step ->
+            validStepAction(step.action) && validStepTemperature(
+                step.temperature, current.targetTemperature,
+                current.steps.orEmpty().any { it.temperature == step.temperature },
+            )
+        }
 
 private fun ApiDeviceSettings.deviceSettings() = DeviceSettings(
     grillName = resolvedGrillName, wifiSsid = wifiSsid, wifiPassword = wifiPassword,
@@ -126,13 +162,37 @@ abstract class RetrofitGrillyDeviceApi(protected val service: GrillyApiService) 
     }
 
     final override suspend fun updateProbe(patch: ProbePatch) = probeConfigMutex.withLock {
-        val unit = if (patch.targetTemperatureC != null || patch.minimumTemperatureC != null)
+        val unit = if (patch.targetTemperatureC != null || patch.minimumTemperatureC != null || patch.steps != null)
             service.getGrillStatus().temperatureUnit else "celcius"
+        val steps = patch.steps?.map { it.deviceStep(unit) }
+        if (steps != null) {
+            check(Capabilities.STEPS in capabilities)
+            val current = service.getProbes().first { it.resolvedId == patch.id }
+            require(validDeviceSteps(steps, current))
+        }
+        if (patch.restMinutes != null) {
+            check(Capabilities.TIMERS in capabilities)
+            require(patch.restMinutes in 0..180)
+        }
         writeProbe(GrillyPlusProbePatch(
             probeId = patch.id, name = patch.name, probeType = patch.type, offsetCelcius = patch.calibrationOffsetC,
             targetTemperature = patch.targetTemperatureC?.deviceAlarmThreshold(unit),
             minimumTemperature = patch.minimumTemperatureC?.deviceAlarmThreshold(unit),
+            steps = steps,
+            restMinutes = patch.restMinutes,
         ))
+    }
+
+    override suspend fun startTimer(name: String, minutes: Int): DeviceTimer {
+        check(Capabilities.TIMERS in capabilities)
+        require(validTimerName(name) && minutes in 1..1440)
+        return service.startTimer(StartTimerRequest(name, minutes)).deviceTimer()
+    }
+
+    override suspend fun cancelTimer(id: Int) {
+        check(Capabilities.TIMERS in capabilities)
+        require(id in 1..255)
+        service.cancelTimer(CancelTimerRequest(id))
     }
 
     protected abstract suspend fun writeProbe(patch: GrillyPlusProbePatch)
@@ -193,6 +253,8 @@ open class FreeGrillyApiAdapter @Inject constructor(service: GrillyApiService) :
             minimumTemperature = patch.minimumTemperature ?: current.minimumTemperature,
             type = patch.probeType ?: current.type,
             offsetCelcius = patch.offsetCelcius ?: current.offsetCelcius,
+            steps = patch.steps?.map { ConfiguredStep(it.action, it.temperature) } ?: current.steps,
+            restMinutes = patch.restMinutes ?: current.restMinutes,
         )))
     }
 
@@ -265,4 +327,6 @@ class GrillyPlusApiAdapter @Inject constructor(service: GrillyApiService) : Retr
 
 /** Demo mode exercises the same neutral boundary as a physical device. */
 @Singleton
-class DemoGrillyDeviceApi @Inject constructor(fake: FakeGrillyApi) : FreeGrillyApiAdapter(fake)
+class DemoGrillyDeviceApi @Inject constructor(fake: FakeGrillyApi) : FreeGrillyApiAdapter(fake) {
+    override val capabilities: Set<String> get() = super.capabilities + setOf(Capabilities.TIMERS, Capabilities.STEPS)
+}

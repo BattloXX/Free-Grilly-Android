@@ -15,6 +15,8 @@ import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.hasFlag
 import org.battlo.freegrilly.domain.AlarmController
+import org.battlo.freegrilly.domain.CookingNoticeKind
+import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.service.MonitoringController
 import org.battlo.freegrilly.util.LocaleHelper
 import javax.inject.Inject
@@ -58,6 +60,31 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
 
     val isDemoMode = repository.isDemo
+    val disabledCookingNotices = deviceStore.disabledCookingNotices
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val supportedCookingNotices = combine(repository.statusFlow, repository.capabilitiesFlow) { state, flags ->
+        val reading = when (state) {
+            is GrillyUiState.Connected -> state
+            is GrillyUiState.Disconnected -> state.lastReading
+            is GrillyUiState.Loading -> state.retryReading?.lastReading
+            is GrillyUiState.Demo -> null
+        }
+        CookingNoticeKind.entries.filter { kind ->
+            when (kind) {
+                CookingNoticeKind.AUTO_OFF -> Capabilities.AUTO_OFF in flags
+                CookingNoticeKind.STALLED -> reading?.status?.probes?.any { it.stalled != null } == true
+                CookingNoticeKind.LID_OPEN -> reading?.status?.probes?.any { it.lidOpenSupported } == true
+                else -> true
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setCookingNotice(kind: CookingNoticeKind, enabled: Boolean) = viewModelScope.launch {
+        runCatching { deviceStore.setCookingNoticeEnabled(kind, enabled) }.onFailure {
+            if (it is CancellationException) throw it
+            userMessages.show(R.string.notice_settings_failed)
+        }
+    }
 
     // §8 — capabilities exposure for gating extension-point UI
     val capabilities: StateFlow<Set<String>> = repository.capabilitiesFlow

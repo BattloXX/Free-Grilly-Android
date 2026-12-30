@@ -50,6 +50,8 @@ fun DashboardScreen(
     val unit by viewModel.unit.collectAsStateWithLifecycle()
     val supportsEta by viewModel.supportsEta.collectAsStateWithLifecycle()
     val alarms by viewModel.unacknowledgedAlarms.collectAsStateWithLifecycle()
+    val timers by viewModel.timers.collectAsStateWithLifecycle()
+    val features by viewModel.features.collectAsStateWithLifecycle()
     val firmware by firmwareUpdates.dashboardOffer.collectAsStateWithLifecycle(initialValue = null)
     val demo = state as? GrillyUiState.Demo
     val retry = (state as? GrillyUiState.Loading)?.retryReading
@@ -89,6 +91,21 @@ fun DashboardScreen(
         // Also without a connection: the phone may still be ringing and needs a confirmation.
         items(alarms.values.toList(), key = { "alarm-${it.probeId}" }, span = { GridItemSpan(maxLineSpan) }) { alarm ->
             AlarmBanner(alarm, unit = unit, onMute = { viewModel.muteAlarm(alarm.probeId) })
+        }
+        items(timers.finished, key = { "timer-alarm-${it.token}" }, span = { GridItemSpan(maxLineSpan) }) { timer ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.timer_finished, timer.timer.name), Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.acknowledgeTimer(timer.token) }) {
+                        Text(stringResource(R.string.alarm_action_acknowledge))
+                    }
+                }
+            }
+        }
+        if (features.timers && (status != null || timers.running.isNotEmpty())) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                TimerSection(timers, probes, status != null && offline == null, viewModel::startTimer, viewModel::cancelTimer)
+            }
         }
         firmware?.takeIf { reading?.deviceUuid == it.uuid && offline == null }?.let { offer ->
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -137,6 +154,7 @@ fun DashboardScreen(
                     unacknowledgedAlarm = probe.id in alarms,
                     stale = offline != null,
                     etaEnabled = supportsEta || demo != null,
+                    stepsEnabled = features.steps,
                     readingAtMs = reading?.readingAtMs ?: demo?.readingAtMs ?: 0L,
                     clock = clock,
                     onClick = { onProbeClick(probe.id) },

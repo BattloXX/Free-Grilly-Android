@@ -13,12 +13,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.service.titleResource
 import org.battlo.freegrilly.data.AppTheme
 import org.battlo.freegrilly.ui.components.AlarmNotificationWarning
 import org.battlo.freegrilly.ui.components.CompactHeader
@@ -42,6 +45,8 @@ fun SettingsScreen(
     val backgroundMonitoring by viewModel.backgroundMonitoring.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val isDemoMode by viewModel.isDemoMode.collectAsStateWithLifecycle()
+    val disabledNotices by viewModel.disabledCookingNotices.collectAsStateWithLifecycle()
+    val supportedNotices by viewModel.supportedCookingNotices.collectAsStateWithLifecycle()
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
     val supportsPowerSaving by viewModel.supportsPowerSaving.collectAsStateWithLifecycle()
     val powerSaving by viewModel.powerSaving.collectAsStateWithLifecycle()
@@ -185,6 +190,26 @@ fun SettingsScreen(
                     onClick = onNavigateToOnboarding,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.add_new_device)) }
+            }
+
+            if (!isDemoMode) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text(
+                    stringResource(R.string.cooking_notices),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                supportedNotices.forEach { kind ->
+                    val label = stringResource(kind.titleResource())
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f))
+                        Switch(
+                            checked = kind !in disabledNotices,
+                            onCheckedChange = { viewModel.setCookingNotice(kind, it) },
+                            modifier = Modifier.semantics { contentDescription = label },
+                        )
+                    }
+                }
             }
 
             // §8 — Power-saving (only visible when device declares power_saving capability)

@@ -13,6 +13,7 @@ import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.ui.UserMessages
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.GrillyUiState
+import org.battlo.freegrilly.data.device.model.CookStep
 import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.data.device.model.ProbePatch
 import org.battlo.freegrilly.data.history.TempSample
@@ -41,6 +42,22 @@ class ProbeDetailViewModel @Inject constructor(
     val unacknowledgedAlarm = alarmController.unacknowledged
         .map { it[probeId] }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val features = repository.features
+    val timers = repository.timers
+    val deviceUnit = repository.statusFlow.map { state ->
+        when (state) {
+            is GrillyUiState.Connected -> state.status.temperatureUnit
+            is GrillyUiState.Demo -> state.status?.temperatureUnit
+            else -> null
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    suspend fun loadCookingConfig(): Probe? = repository.getProbe(probeId)
+
+    suspend fun saveCookingConfig(steps: List<CookStep>?, restMinutes: Int?): Boolean =
+        if (steps == null && restMinutes == null) true
+        else repository.updateCookingConfig(ProbePatch(probeId, steps = steps, restMinutes = restMinutes)).isSuccess
 
     val grillOnline = repository.statusFlow
         .map { it is GrillyUiState.Connected || it is GrillyUiState.Demo }

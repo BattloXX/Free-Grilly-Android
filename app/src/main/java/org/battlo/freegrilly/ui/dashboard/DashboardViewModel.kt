@@ -12,6 +12,7 @@ import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.domain.AlarmController
+import org.battlo.freegrilly.domain.TrackedTimer
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.ui.UserMessages
 import javax.inject.Inject
@@ -26,6 +27,13 @@ class DashboardViewModel @Inject constructor(
 ) : ViewModel() {
 
     val unacknowledgedAlarms = alarmController.unacknowledged
+
+    val timers = repository.timers
+    val features = repository.features
+
+    suspend fun startTimer(name: String, minutes: Int): Boolean = repository.startTimer(name, minutes).isSuccess
+    suspend fun cancelTimer(timer: TrackedTimer): Boolean = repository.cancelTimer(timer).isSuccess
+    fun acknowledgeTimer(token: Int) = repository.acknowledgeTimer(token)
 
     val uiState: StateFlow<GrillyUiState> = repository.statusFlow
     val supportsEta = repository.capabilitiesFlow.map { it.supports(Capabilities.ETA) }

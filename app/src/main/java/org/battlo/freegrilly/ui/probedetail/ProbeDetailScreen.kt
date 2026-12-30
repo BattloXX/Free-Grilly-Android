@@ -30,6 +30,7 @@ import org.battlo.freegrilly.domain.stepProbeTemperature
 import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.ui.components.AlarmBanner
 import org.battlo.freegrilly.ui.components.CompactHeader
+import org.battlo.freegrilly.ui.components.TimerCountdown
 import org.battlo.freegrilly.ui.components.probeStatusLabel
 import org.battlo.freegrilly.ui.components.remainingTime
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
@@ -52,6 +53,10 @@ fun ProbeDetailScreen(
     val supportsClearHistory by viewModel.supportsClearHistory.collectAsStateWithLifecycle()
     val supportsEta by viewModel.supportsEta.collectAsStateWithLifecycle()
     val supportsCalibration by viewModel.supportsCalibration.collectAsStateWithLifecycle()
+    val features by viewModel.features.collectAsStateWithLifecycle()
+    val timers by viewModel.timers.collectAsStateWithLifecycle()
+    val deviceUnit by viewModel.deviceUnit.collectAsStateWithLifecycle()
+    var cookingDialogUnit by remember { mutableStateOf<String?>(null) }
     val colors = LocalGrillyColors.current
     var alarmDraftProbe by remember { mutableStateOf<Probe?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -118,6 +123,19 @@ fun ProbeDetailScreen(
                     }
                 }
 
+                if (features.steps) {
+                    p.stepAlert?.let { Text(stringResource(R.string.step_now, it.action)) }
+                    p.nextStep?.let {
+                        val degrees = TempUtils.displayTemp(it.temperatureC, unit).roundToInt()
+                        Text(stringResource(R.string.step_next, it.action, degrees, TempUtils.unitSymbol(unit)))
+                    }
+                }
+                if (features.timers) {
+                    timers.running.filter { it.timer.probeId == p.id }.forEach { timer ->
+                        TimerCountdown(timer, stringResource(R.string.rest_timer))
+                    }
+                }
+
                 if (samples.isNotEmpty()) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.padding(16.dp)) {
@@ -154,6 +172,14 @@ fun ProbeDetailScreen(
                     }
                 }
 
+                val canEditSteps = features.steps && mode == AlarmMode.TARGET
+                if (canEditSteps || features.timers) {
+                    OutlinedButton(
+                        enabled = grillOnline && deviceUnit != null,
+                        onClick = { cookingDialogUnit = deviceUnit },
+                    ) { Text(stringResource(probeCookingTitle(canEditSteps, features.timers))) }
+                }
+
                 if (supportsCalibration) {
                     CalibrationCard(
                         offsetC = p.calibrationOffsetC ?: 0f,
@@ -170,6 +196,21 @@ fun ProbeDetailScreen(
                 CircularProgressIndicator()
             }
         }
+    }
+
+    cookingDialogUnit?.let { editUnit ->
+        var config by remember { mutableStateOf<Probe?>(null) }
+        var loading by remember { mutableStateOf(true) }
+        LaunchedEffect(probeId) {
+            config = viewModel.loadCookingConfig()
+            loading = false
+        }
+        ProbeCookingDialog(
+            probe = config, loading = loading, unit = editUnit,
+            online = grillOnline && deviceUnit == editUnit,
+            showSteps = features.steps, showRest = features.timers,
+            onDismiss = { cookingDialogUnit = null }, onSave = viewModel::saveCookingConfig,
+        )
     }
 
     if (showClearHistoryDialog && supportsClearHistory) {

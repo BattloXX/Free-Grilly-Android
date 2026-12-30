@@ -11,6 +11,12 @@ interface GrillyApiService {
     @GET("/api/grill")
     suspend fun getGrillStatus(): GrillStatusResponse
 
+    @POST("/api/timers")
+    suspend fun startTimer(@Body body: StartTimerRequest): GrillTimer
+
+    @POST("/api/timers/cancel")
+    suspend fun cancelTimer(@Body body: CancelTimerRequest)
+
     @GET("/api/probes")
     suspend fun getProbes(): List<ProbeConfig>
 

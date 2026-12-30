@@ -17,6 +17,8 @@ data class DeviceFeatures(
     val diagnostics: Boolean = false,
     val alarmProbes: Boolean = false,
     val perProbeMute: Boolean = false,
+    val timers: Boolean = false,
+    val steps: Boolean = false,
 ) {
     companion object {
         fun from(capabilities: Set<String>): DeviceFeatures {
@@ -32,6 +34,8 @@ data class DeviceFeatures(
                 diagnostics = normalized.hasFlag(Capabilities.DIAGNOSTICS),
                 alarmProbes = normalized.hasFlag(Capabilities.ALARM_PROBES),
                 perProbeMute = normalized.hasFlag(Capabilities.ALARM_PROBE_MUTE),
+                timers = normalized.hasFlag(Capabilities.TIMERS),
+                steps = normalized.hasFlag(Capabilities.STEPS),
             )
         }
     }

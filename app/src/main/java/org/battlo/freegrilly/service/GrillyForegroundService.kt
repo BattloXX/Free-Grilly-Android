@@ -95,7 +95,8 @@ class GrillyForegroundService : Service() {
                     }
                     val status = (state as? GrillyUiState.Connected)?.status
                     val hasProbe = status?.probes?.any { it.connected } == true
-                    if (connected != null) autoStop = MonitorAutoStop.update(autoStop, now, !connected, hasProbe)
+                    val hasActiveTimer = status?.timerActive == true
+                    if (connected != null) autoStop = MonitorAutoStop.update(autoStop, now, !connected, hasProbe || hasActiveTimer)
                     if (connectionAlert.onStatus(now, connected, hasProbe) == MonitorConnectionAlert.Change.HIDE) {
                         alarmController.clearConnectionLost()
                     }
@@ -119,7 +120,7 @@ class GrillyForegroundService : Service() {
                     continue
                 }
                 val stopReason = MonitorAutoStop.reason(autoStop, now)
-                if (stopReason != null) {
+                if (stopReason != null && repository.timers.value.running.isEmpty()) {
                     alarmController.clearConnectionLost()
                     alarmController.showMonitoringEnded(stopReason == MonitorAutoStop.Reason.DISCONNECTED)
                     monitoringController.stop()

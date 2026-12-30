@@ -21,6 +21,10 @@ import org.battlo.freegrilly.data.history.TempSample
 import org.battlo.freegrilly.data.history.TempSampleEntity
 import org.battlo.freegrilly.di.ApplicationScope
 import org.battlo.freegrilly.domain.AlarmController
+import org.battlo.freegrilly.domain.CookingNoticeKind
+import org.battlo.freegrilly.domain.MAX_TIMERS
+import org.battlo.freegrilly.domain.TrackedTimer
+import org.battlo.freegrilly.service.CookingNotifications
 import org.battlo.freegrilly.service.MonitoringController
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,6 +35,7 @@ import kotlin.math.roundToInt
 class GrillyRepository @Inject constructor(
     private val deviceApiHolder: GrillyDeviceApiHolder,
     private val alarmController: AlarmController,
+    private val cookingNotifications: CookingNotifications,
     private val historyDao: HistoryDao,
     private val deviceStore: DeviceStore,
     private val monitoringController: MonitoringController,
@@ -78,6 +83,7 @@ class GrillyRepository @Inject constructor(
     val capabilitiesFlow: StateFlow<Set<String>> = _capabilitiesFlow.asStateFlow()
     private val _features = MutableStateFlow(DeviceFeatures())
     val features: StateFlow<DeviceFeatures> = _features.asStateFlow()
+    val timers = cookingNotifications.display
 
     var activeCapabilities: Set<String> = emptySet()
         private set
@@ -112,6 +118,24 @@ class GrillyRepository @Inject constructor(
         val adapter = deviceApiHolder.api
         pollingJob = scope.launch {
             Log.d(TAG, "Starting polling loop")
+            val disabledNotices = MutableStateFlow(emptySet<CookingNoticeKind>())
+            if (!demo) {
+                disabledNotices.value = deviceStore.disabledCookingNotices.first()
+                launch { deviceStore.disabledCookingNotices.collect { disabledNotices.value = it } }
+            }
+            launch {
+                timers.map { it.running.isNotEmpty() }.distinctUntilChanged().collectLatest { hasTimers ->
+                    if (!hasTimers) return@collectLatest
+                    val tickerContext = currentCoroutineContext()
+                    while (isActive) {
+                        delay(1_000)
+                        synchronized(this@GrillyRepository) {
+                            tickerContext.ensureActive()
+                            cookingNotifications.tick()
+                        }
+                    }
+                }
+            }
             var consecutiveFailures = 0
             val pollContext = currentCoroutineContext()
             while (isActive) {
@@ -122,6 +146,10 @@ class GrillyRepository @Inject constructor(
                             seedOnNextPoll = false
                         }
                         val status = pollDevice(adapter, demo) { reading ->
+                            synchronized(this@GrillyRepository) {
+                                pollContext.ensureActive()
+                                cookingNotifications.onReading(reading, activeCapabilities, disabledNotices.value)
+                            }
                             appendAndPersist(checkNotNull(deviceUuid), reading)
                         }
                         val readingAtMs = System.currentTimeMillis()
@@ -129,6 +157,7 @@ class GrillyRepository @Inject constructor(
                         synchronized(this@GrillyRepository) {
                             pollContext.ensureActive()
                             alarmController.onReading(status.probes, status.temperatureUnit, demo)
+                            if (demo) cookingNotifications.onReading(status, activeCapabilities, emptySet())
                             val starts = synchronized(historyBuffers) {
                                 progressStarts.keys.retainAll(status.probes.filter { it.connected }.map { it.id }.toSet())
                                 status.probes.forEach { probe ->
@@ -227,7 +256,10 @@ class GrillyRepository @Inject constructor(
         val poll = demo || deviceUuid != null
         val sameDevice = !demo && deviceUuid != null && activeDeviceUuid == deviceUuid
         val retryReading = (_statusFlow.value as? GrillyUiState.Loading)?.retryReading?.takeIf { sameDevice }
-        if (!sameDevice) lastReading = null
+        if (!sameDevice && (!demo || !isDemo.value)) {
+            lastReading = null
+            cookingNotifications.selectDevice(if (demo) "demo" else deviceUuid, demo)
+        }
         activeDeviceUuid = deviceUuid
         _isDemo.value = demo
         _statusFlow.value = if (demo) GrillyUiState.Demo()
@@ -241,7 +273,7 @@ class GrillyRepository @Inject constructor(
     @Synchronized
     fun setDemoMode() {
         deviceApiHolder.selectDemo()
-        setCapabilities(emptyList())
+        setCapabilities(deviceApiHolder.api.capabilities.toList())
         resumeConnection(demo = true)
     }
 
@@ -440,6 +472,36 @@ class GrillyRepository @Inject constructor(
                     (probeId != null && activeCapabilities.hasFlag(Capabilities.ALARM_PROBE_MUTE))
             )
             deviceApiHolder.api.muteAlarm(probeId)
+        }
+    }.onFailure { if (it is CancellationException) throw it }
+
+    suspend fun startTimer(name: String, minutes: Int): Result<Unit> = runCatching {
+        betweenPolls {
+            check(!pollingPaused && Capabilities.TIMERS in activeCapabilities)
+            val api = deviceApiHolder.api
+            cookingNotifications.updateTimers(api.status())
+            check(timers.value.occupiedSlots < MAX_TIMERS)
+            cookingNotifications.onTimerStarted(api.startTimer(name, minutes))
+        }
+    }.onFailure { if (it is CancellationException) throw it }
+
+    suspend fun cancelTimer(timer: TrackedTimer): Result<Unit> = runCatching {
+        betweenPolls {
+            check(!pollingPaused && Capabilities.TIMERS in activeCapabilities)
+            val api = deviceApiHolder.api
+            cookingNotifications.updateTimers(api.status())
+            val current = timers.value.running.first { it.token == timer.token }
+            api.cancelTimer(current.timer.id)
+            cookingNotifications.onTimerCancelled(timer.token)
+        }
+    }.onFailure { if (it is CancellationException) throw it }
+
+    fun acknowledgeTimer(token: Int) = cookingNotifications.acknowledge(token)
+
+    suspend fun updateCookingConfig(patch: ProbePatch): Result<Unit> = runCatching {
+        betweenPolls {
+            check(!pollingPaused)
+            deviceApiHolder.api.updateProbe(patch)
         }
     }.onFailure { if (it is CancellationException) throw it }
 

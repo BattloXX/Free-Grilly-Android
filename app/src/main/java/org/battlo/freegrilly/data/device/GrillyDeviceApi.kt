@@ -12,6 +12,8 @@ interface GrillyDeviceApi {
     suspend fun info(): DeviceIdentity
     suspend fun status(): GrillState
     suspend fun probes(): List<Probe>
+    suspend fun startTimer(name: String, minutes: Int): DeviceTimer = error("Timers unsupported")
+    suspend fun cancelTimer(id: Int) { error("Timers unsupported") }
     suspend fun updateProbe(patch: ProbePatch)
     suspend fun changeTemperatureUnit(unit: String)
     suspend fun settings(): DeviceSettings

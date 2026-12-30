@@ -36,6 +36,7 @@ fun ProbeCard(
     readingAtMs: Long,
     clock: DateFormat,
     onClick: () -> Unit,
+    stepsEnabled: Boolean = false,
 ) {
     val colors = LocalGrillyColors.current
     val status = if (stale) ProbeStatus.OFFLINE else ProbeStatus.from(probe, unacknowledgedAlarm)
@@ -67,7 +68,14 @@ fun ProbeCard(
             (it * 100).roundToInt(),
         )
     }
-    val announcement = listOfNotNull(name, temperature, statusLabel, threshold, progressLabel, remaining, finish)
+    val stepAlert = probe.stepAlert?.takeIf { stepsEnabled && !stale && probe.connected }?.let {
+        stringResource(R.string.step_now, it.action)
+    }
+    val nextStep = probe.nextStep?.takeIf { stepsEnabled }?.let {
+        val degrees = TempUtils.displayTemp(it.temperatureC, unit).roundToInt()
+        stringResource(R.string.step_next, it.action, degrees, TempUtils.unitSymbol(unit))
+    }
+    val announcement = listOfNotNull(name, temperature, statusLabel, threshold, progressLabel, remaining, finish, stepAlert, nextStep)
         .joinToString(". ")
     Card(
         onClick = onClick,
@@ -106,6 +114,8 @@ fun ProbeCard(
             }
             if (remaining != null) Text(remaining, style = MaterialTheme.typography.bodyMedium)
             if (finish != null) Text(finish, style = MaterialTheme.typography.bodyMedium)
+            if (stepAlert != null) Text(stepAlert, style = MaterialTheme.typography.titleSmall)
+            if (nextStep != null) Text(nextStep, style = MaterialTheme.typography.bodyMedium)
             if (historyData.size > 2) {
                 Sparkline(
                     data = historyData,

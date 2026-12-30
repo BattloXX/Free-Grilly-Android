@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.battlo.freegrilly.domain.CookingNoticeKind
 import org.battlo.freegrilly.service.monitoringOnOpen
 import java.io.IOException
 import org.battlo.freegrilly.data.update.DeviceFirmwareInfo
@@ -39,6 +40,7 @@ class DeviceStore @Inject constructor(
         private val KEY_MONITORING_DEVICE = stringPreferencesKey("monitoring_device_uuid")
         private val KEY_MONITORING_RUNNING = booleanPreferencesKey("monitoring_was_running")
         val KEY_DEMO_MODE = booleanPreferencesKey("is_demo_mode")
+        private val KEY_DISABLED_NOTICES = stringSetPreferencesKey("disabled_cooking_notices")
     }
 
     val selectedDeviceIp: Flow<String?> = dataStore.data
@@ -69,6 +71,19 @@ class DeviceStore @Inject constructor(
     val backgroundMonitoring: Flow<Boolean> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it[KEY_BACKGROUND_MONITORING] ?: true }
+
+    val disabledCookingNotices: Flow<Set<CookingNoticeKind>> = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { prefs ->
+            val disabled = prefs[KEY_DISABLED_NOTICES].orEmpty()
+            CookingNoticeKind.entries.filter { it.name in disabled }.toSet()
+        }
+        .distinctUntilChanged()
+
+    suspend fun setCookingNoticeEnabled(kind: CookingNoticeKind, enabled: Boolean) = dataStore.edit { prefs ->
+        val disabled = prefs[KEY_DISABLED_NOTICES].orEmpty()
+        prefs[KEY_DISABLED_NOTICES] = if (enabled) disabled - kind.name else disabled + kind.name
+    }
 
     val knownDevices: Flow<List<KnownDevice>> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
