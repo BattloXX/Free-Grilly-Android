@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.device.model.ProbePatch
 import org.battlo.freegrilly.data.food.FoodItem
@@ -15,7 +16,11 @@ import javax.inject.Inject
 class MeatLibraryViewModel @Inject constructor(
     private val foodRepository: FoodRepository,
     private val grillyRepository: GrillyRepository,
+    deviceStore: DeviceStore,
 ) : ViewModel() {
+
+    val unit: StateFlow<String> = deviceStore.temperatureUnit
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "celcius")
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()

@@ -276,21 +276,37 @@ class GrillyRepository @Inject constructor(
     }
 
     suspend fun patchProbe(patch: ProbePatch): Result<Unit> = runCatching { deviceApiHolder.api.updateProbe(patch) }
+        .onFailure { if (it is CancellationException) throw it }
 
     /** Reads the probe configuration endpoint, including calibration offset when supported. */
     suspend fun getProbe(probeId: Int): Probe? =
-        runCatching { deviceApiHolder.api.probes().firstOrNull { it.id == probeId } }.getOrNull()
+        runCatching { deviceApiHolder.api.probes().firstOrNull { it.id == probeId } }
+            .onFailure { if (it is CancellationException) throw it }.getOrNull()
+
+    private val unitChangeMutex = Mutex()
+
+    suspend fun changeTemperatureUnit(unit: String): Result<Unit> = runCatching {
+        unitChangeMutex.withLock {
+            if (deviceStore.isDemoMode.first()) {
+                deviceStore.setTemperatureUnit(unit)
+            } else {
+                deviceApiHolder.api.changeTemperatureUnit(unit)
+                // Persist a completed device change even if the settings screen closes.
+                withContext(NonCancellable) { deviceStore.setTemperatureUnit(unit) }
+            }
+            currentCoroutineContext().ensureActive()
+        }
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun updateSettings(
         grillName: String? = null,
-        unit: String? = null,
         backlightTimeout: Int? = null,
         screenTimeout: Int? = null,
         /** §8 — Power-saving; only sent when non-null (device must have [Capabilities.POWER_SAVING]). */
         powerSaving: Boolean? = null,
     ): Result<Unit> = runCatching {
-        deviceApiHolder.api.updateSettings(DeviceSettings(grillName, temperatureUnit = unit, backlightTimeoutMinutes = backlightTimeout, screenTimeoutMinutes = screenTimeout, powerSaving = powerSaving))
-    }
+        deviceApiHolder.api.updateSettings(DeviceSettings(grillName, backlightTimeoutMinutes = backlightTimeout, screenTimeoutMinutes = screenTimeout, powerSaving = powerSaving))
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun getDeviceInfo() = runCatching { deviceApiHolder.api.info() }.getOrNull()
 

@@ -23,6 +23,9 @@ class SettingsViewModel @Inject constructor(
     val unit: StateFlow<String> = deviceStore.temperatureUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "celcius")
 
+    private val _unitChangeFailed = MutableStateFlow(false)
+    val unitChangeFailed: StateFlow<Boolean> = _unitChangeFailed.asStateFlow()
+
     val backgroundMonitoring: StateFlow<Boolean> = deviceStore.backgroundMonitoring
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
@@ -68,8 +71,8 @@ class SettingsViewModel @Inject constructor(
 
     fun setUnit(unit: String) {
         viewModelScope.launch {
-            deviceStore.setTemperatureUnit(unit)
-            repository.updateSettings(unit = unit)
+            _unitChangeFailed.value = false
+            _unitChangeFailed.value = repository.changeTemperatureUnit(unit).isFailure
         }
     }
 

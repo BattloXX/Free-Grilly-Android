@@ -27,6 +27,7 @@ fun SettingsScreen(
     updateViewModel: UpdateViewModel = hiltViewModel(),
 ) {
     val unit by viewModel.unit.collectAsStateWithLifecycle()
+    val unitChangeFailed by viewModel.unitChangeFailed.collectAsStateWithLifecycle()
     val backgroundMonitoring by viewModel.backgroundMonitoring.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val isDemoMode by viewModel.isDemoMode.collectAsStateWithLifecycle()
@@ -63,6 +64,14 @@ fun SettingsScreen(
                     selected = unit == "fahrenheit",
                     onClick = { viewModel.setUnit("fahrenheit") },
                     label = { Text("°F (Fahrenheit)") },
+                )
+            }
+
+            if (unitChangeFailed) {
+                Text(
+                    stringResource(R.string.settings_unit_change_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
 

@@ -10,6 +10,9 @@ enum class ProbeState { NONE, HEATING, READY, IN_RANGE, TOO_COLD, TOO_HOT, LID_O
 enum class AlarmReason { READY, TOO_COLD, TOO_HOT, OUTSIDE_RANGE }
 
 object ProbeAlarm {
+    private const val MIN_TEMPERATURE_C = 1f
+    private const val MAX_TEMPERATURE_C = 300f
+
     fun mode(probe: Probe): AlarmMode = when {
         probe.resolvedTargetTemperature <= 0f -> AlarmMode.OFF
         probe.resolvedMinimumTemperature > 0f -> AlarmMode.RANGE
@@ -47,12 +50,22 @@ object ProbeAlarm {
 
     fun isValid(mode: AlarmMode, targetC: Float?, minimumC: Float?): Boolean = when (mode) {
         AlarmMode.OFF -> true
-        AlarmMode.TARGET -> targetC != null && targetC in 1f..300f
-        AlarmMode.RANGE -> targetC != null && minimumC != null && targetC <= 300f &&
-            minimumC >= 1f && minimumC < targetC
+        AlarmMode.TARGET -> targetC != null && targetC in MIN_TEMPERATURE_C..MAX_TEMPERATURE_C
+        AlarmMode.RANGE -> targetC != null && minimumC != null && targetC <= MAX_TEMPERATURE_C &&
+            minimumC >= MIN_TEMPERATURE_C && minimumC < targetC
     }
 
-    fun suggestedMinimum(targetC: Float): Float = maxOf(1f, targetC - 10f)
+    fun suggestedMinimum(targetC: Float): Float = maxOf(MIN_TEMPERATURE_C, targetC - 10f)
+
+    fun parseInput(input: String, unit: String): Float? = input.replace(',', '.').toDoubleOrNull()
+        ?.let { TempUtils.toCelsius(it, unit).toFloat() }?.takeIf { it.isFinite() }
+
+    fun inputBounds(unit: String): IntRange =
+        TempUtils.displayTemp(MIN_TEMPERATURE_C, unit).roundToInt()..
+            TempUtils.displayTemp(MAX_TEMPERATURE_C, unit).roundToInt()
+
+    fun suggestedMinimumInput(targetC: Float?, unit: String): String =
+        TempUtils.displayTemp(suggestedMinimum(targetC ?: 0f), unit).roundToInt().toString()
 
     /** Describes an alarm already raised by the firmware. */
     fun reason(probe: Probe): AlarmReason? {

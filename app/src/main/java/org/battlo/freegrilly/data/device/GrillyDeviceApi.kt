@@ -13,6 +13,7 @@ interface GrillyDeviceApi {
     suspend fun status(): GrillState
     suspend fun probes(): List<Probe>
     suspend fun updateProbe(patch: ProbePatch)
+    suspend fun changeTemperatureUnit(unit: String)
     suspend fun settings(): DeviceSettings
     suspend fun updateSettings(settings: DeviceSettings)
     suspend fun history(): List<HistorySeries>

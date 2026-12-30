@@ -63,11 +63,11 @@
     <string name="assign_food">Grillgut zuweisen</string>
     <string name="rename_probe">Sonde umbenennen</string>
     <string name="probe_name">Sondenname</string>
-    <string name="target_temperature_label">Zieltemperatur (°C)</string>
-    <string name="minimum_temperature_label">Minimum (°C)</string>
-    <string name="maximum_temperature_label">Maximum (°C)</string>
-    <string name="alarm_target_invalid">Gib eine Zieltemperatur zwischen 1 und 300 °C ein.</string>
-    <string name="alarm_range_invalid">Gib zwei Temperaturen zwischen 1 und 300 °C ein. Das Minimum muss kleiner als das Maximum sein.</string>
+    <string name="target_temperature_label">Zieltemperatur (°%1$s)</string>
+    <string name="minimum_temperature_label">Minimum (°%1$s)</string>
+    <string name="maximum_temperature_label">Maximum (°%1$s)</string>
+    <string name="alarm_target_invalid">Gib eine Zieltemperatur zwischen %1$d und %2$d °%3$s ein.</string>
+    <string name="alarm_range_invalid">Gib zwei Temperaturen zwischen %1$d und %2$d °%3$s ein. Das Minimum muss kleiner als das Maximum sein.</string>
     <string name="demo_range_probe_name">Innenraum</string>
     <string name="save">Speichern</string>
     <string name="clear_history">Verlauf löschen</string>
@@ -210,4 +210,7 @@
     <string name="monitor_no_probes">Keine Sonde verbunden</string>
     <string name="settings_background_monitoring">Hintergrundüberwachung</string>
     <string name="settings_background_monitoring_desc">Temperaturen und Alarme auch bei geschlossener App überwachen. Endet automatisch nach 30 min ohne Verbindung oder Sonde.</string>
+    <string name="settings_unit_change_failed">Die Temperatureinheit konnte nicht geändert werden.</string>
+    <string name="meat_library_temperature">%1$s°%2$s</string>
+    <string name="meat_library_temperature_with_minimum">%1$s°%2$s (ab %3$s°%2$s)</string>
 </resources>

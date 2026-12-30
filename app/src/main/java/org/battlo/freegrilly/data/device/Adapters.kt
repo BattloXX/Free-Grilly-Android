@@ -4,6 +4,11 @@ import android.util.Base64
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -27,6 +32,7 @@ import org.battlo.freegrilly.data.device.model.HistoryTier
 import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.data.device.model.ProbePatch
 import org.battlo.freegrilly.data.history.GrillyPlusHistoryMapper
+import org.battlo.freegrilly.domain.TempUtils
 
 private fun DeviceInfo.identity() = DeviceIdentity(
     uuid = resolvedUuid, name = name, hostname = resolvedHostname,
@@ -47,22 +53,22 @@ private fun GrillStatusResponse.state(identity: DeviceIdentity) = GrillState(
     wifiSignalDbm = wifiSignal,
     alarmActive = isAlarmSounding,
     cookSessionId = resolvedCookSessionId,
-    probes = probes.map { it.probe() },
+    probes = probes.map { it.probe(temperatureUnit) },
     diagnostics = Diagnostics(
         batteryMillivolts.takeIf { it != 0 }, lastOffReason.ifBlank { null },
         lastResetReason.ifBlank { null }, uptimeSeconds,
     ),
 )
 
-private fun ProbeStatus.probe() = Probe(
-    id = resolvedId, name = name, connected = connected, temperatureC = temperature,
-    targetTemperatureC = targetTemperature, minimumTemperatureC = minimumTemperature,
+private fun ProbeStatus.probe(unit: String) = Probe(
+    id = resolvedId, name = name, connected = connected, temperatureC = temperature?.let { TempUtils.toCelsius(it, unit) },
+    targetTemperatureC = targetTemperature?.alarmThresholdC(unit), minimumTemperatureC = minimumTemperature?.alarmThresholdC(unit),
     alarm = alarm, etaSeconds = etaSeconds.takeIf { it >= 0 }, lidOpen = lidOpen,
 )
 
-private fun ProbeConfig.probe() = Probe(
+private fun ProbeConfig.probe(unit: String) = Probe(
     id = resolvedId, name = name, type = probeType.ifBlank { type },
-    targetTemperatureC = targetTemperature, minimumTemperatureC = minimumTemperature,
+    targetTemperatureC = targetTemperature.alarmThresholdC(unit), minimumTemperatureC = minimumTemperature.alarmThresholdC(unit),
     calibrationOffsetC = offsetCelcius,
 )
 
@@ -79,10 +85,61 @@ private fun File.firmwarePart(): MultipartBody.Part = MultipartBody.Part.createF
 abstract class RetrofitGrillyDeviceApi(protected val service: GrillyApiService) : GrillyDeviceApi {
     protected var identity = DeviceIdentity()
     override val capabilities: Set<String> get() = identity.capabilities
+    // Keep polling and probe edits from seeing mismatched units and targets during a change.
+    private val probeConfigMutex = Mutex()
 
     override suspend fun info(): DeviceIdentity = service.getInfo().identity().also { identity = it }
-    override suspend fun status(): GrillState = service.getGrillStatus().state(identity)
-    override suspend fun probes(): List<Probe> = service.getProbes().map { it.probe() }
+    override suspend fun status(): GrillState = probeConfigMutex.withLock { service.getGrillStatus().state(identity) }
+    override suspend fun probes(): List<Probe> = probeConfigMutex.withLock {
+        val unit = service.getGrillStatus().temperatureUnit
+        service.getProbes().map { it.probe(unit) }
+    }
+
+    final override suspend fun updateProbe(patch: ProbePatch) = probeConfigMutex.withLock {
+        val unit = if (patch.targetTemperatureC != null || patch.minimumTemperatureC != null)
+            service.getGrillStatus().temperatureUnit else "celcius"
+        writeProbe(GrillyPlusProbePatch(
+            probeId = patch.id, name = patch.name, probeType = patch.type, offsetCelcius = patch.calibrationOffsetC,
+            targetTemperature = patch.targetTemperatureC?.deviceAlarmThreshold(unit),
+            minimumTemperature = patch.minimumTemperatureC?.deviceAlarmThreshold(unit),
+        ))
+    }
+
+    protected abstract suspend fun writeProbe(patch: GrillyPlusProbePatch)
+    protected abstract suspend fun writeTargets(probes: List<ProbeConfig>)
+
+    final override suspend fun changeTemperatureUnit(unit: String) = probeConfigMutex.withLock {
+        val oldUnit = service.getGrillStatus().temperatureUnit
+        val steps = temperatureUnitSteps(oldUnit, unit)
+        if (steps.isEmpty()) return@withLock
+
+        val oldTargets = service.getProbes().filter { it.targetTemperature > 0f }
+        val newTargets = oldTargets.map { it.convertTargets(oldUnit, unit) }
+        try {
+            for (step in steps) applyTemperatureUnitStep(step, unit, newTargets)
+        } catch (failure: Exception) {
+            // A failed request may already have reached the device. Restore the raw snapshot.
+            withContext(NonCancellable) {
+                for (step in temperatureUnitSteps(unit, oldUnit)) {
+                    try {
+                        applyTemperatureUnitStep(step, oldUnit, oldTargets)
+                    } catch (rollbackFailure: CancellationException) {
+                        throw rollbackFailure
+                    } catch (rollbackFailure: Exception) {
+                        if (rollbackFailure !== failure) failure.addSuppressed(rollbackFailure)
+                    }
+                }
+            }
+            throw failure
+        }
+    }
+
+    private suspend fun applyTemperatureUnitStep(step: TemperatureUnitStep, unit: String, targets: List<ProbeConfig>) {
+        when (step) {
+            TemperatureUnitStep.UNIT -> service.updateSettings(ApiDeviceSettings(temperatureUnit = unit))
+            TemperatureUnitStep.TARGETS -> if (targets.isNotEmpty()) writeTargets(targets)
+        }
+    }
     override suspend fun wifiScan(): List<DeviceWifiNetwork> = service.getWifiNetworks().map {
         DeviceWifiNetwork(it.ssid, it.resolvedRssi, it.resolvedEncryption)
     }
@@ -97,16 +154,20 @@ abstract class RetrofitGrillyDeviceApi(protected val service: GrillyApiService) 
 /** Free-Grilly's probe endpoint replaces the submitted probe, so preserve all other fields. */
 @Singleton
 open class FreeGrillyApiAdapter @Inject constructor(service: GrillyApiService) : RetrofitGrillyDeviceApi(service) {
-    override suspend fun updateProbe(patch: ProbePatch) {
-        val current = service.getProbes().firstOrNull { it.resolvedId == patch.id }
-            ?: error("Probe ${patch.id} not found")
+    override suspend fun writeProbe(patch: GrillyPlusProbePatch) {
+        val current = service.getProbes().firstOrNull { it.resolvedId == patch.probeId }
+            ?: error("Probe ${patch.probeId} not found")
         service.updateProbes(listOf(current.copy(
             name = patch.name ?: current.name,
-            targetTemperature = patch.targetTemperatureC ?: current.targetTemperature,
-            minimumTemperature = patch.minimumTemperatureC ?: current.minimumTemperature,
-            type = patch.type ?: current.type,
-            offsetCelcius = patch.calibrationOffsetC ?: current.offsetCelcius,
+            targetTemperature = patch.targetTemperature ?: current.targetTemperature,
+            minimumTemperature = patch.minimumTemperature ?: current.minimumTemperature,
+            type = patch.probeType ?: current.type,
+            offsetCelcius = patch.offsetCelcius ?: current.offsetCelcius,
         )))
+    }
+
+    override suspend fun writeTargets(probes: List<ProbeConfig>) {
+        service.updateProbes(probes)
     }
 
     override suspend fun settings(): DeviceSettings = service.getSettings().deviceSettings()
@@ -134,11 +195,13 @@ open class FreeGrillyApiAdapter @Inject constructor(service: GrillyApiService) :
 class GrillyPlusApiAdapter @Inject constructor(service: GrillyApiService) : RetrofitGrillyDeviceApi(service) {
     override val firmwareUpdateSource = FirmwareUpdateSource("BattloXX", "Free-Grilly", true)
     override val supportsHistoryGapFill = true
-    override suspend fun updateProbe(patch: ProbePatch) {
-        service.patchGrillyPlusProbes(listOf(GrillyPlusProbePatch(
-            probeId = patch.id, name = patch.name, targetTemperature = patch.targetTemperatureC,
-            minimumTemperature = patch.minimumTemperatureC, probeType = patch.type, offsetCelcius = patch.calibrationOffsetC,
-        )))
+    override suspend fun writeProbe(patch: GrillyPlusProbePatch) {
+        service.patchGrillyPlusProbes(listOf(patch))
+    }
+    override suspend fun writeTargets(probes: List<ProbeConfig>) {
+        service.patchGrillyPlusProbes(probes.map {
+            GrillyPlusProbePatch(it.resolvedId, targetTemperature = it.targetTemperature, minimumTemperature = it.minimumTemperature)
+        })
     }
     override suspend fun settings(): DeviceSettings = service.getSettings().deviceSettings()
     override suspend fun updateSettings(settings: DeviceSettings) {

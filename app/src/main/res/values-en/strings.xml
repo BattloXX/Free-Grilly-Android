@@ -63,11 +63,11 @@
     <string name="assign_food">Assign food</string>
     <string name="rename_probe">Rename probe</string>
     <string name="probe_name">Probe name</string>
-    <string name="target_temperature_label">Target temperature (°C)</string>
-    <string name="minimum_temperature_label">Minimum (°C)</string>
-    <string name="maximum_temperature_label">Maximum (°C)</string>
-    <string name="alarm_target_invalid">Enter a target temperature between 1 and 300 °C.</string>
-    <string name="alarm_range_invalid">Enter two temperatures between 1 and 300 °C. The minimum must be lower than the maximum.</string>
+    <string name="target_temperature_label">Target temperature (°%1$s)</string>
+    <string name="minimum_temperature_label">Minimum (°%1$s)</string>
+    <string name="maximum_temperature_label">Maximum (°%1$s)</string>
+    <string name="alarm_target_invalid">Enter a target temperature between %1$d and %2$d °%3$s.</string>
+    <string name="alarm_range_invalid">Enter two temperatures between %1$d and %2$d °%3$s. The minimum must be lower than the maximum.</string>
     <string name="demo_range_probe_name">Cooking chamber</string>
     <string name="save">Save</string>
     <string name="clear_history">Clear history</string>
@@ -210,4 +210,7 @@
     <string name="monitor_no_probes">No probe connected</string>
     <string name="settings_background_monitoring">Background monitoring</string>
     <string name="settings_background_monitoring_desc">Monitor temperatures and alarms even when the app is closed. Stops automatically after 30 min without a connection or probe.</string>
+    <string name="settings_unit_change_failed">Couldn’t change the temperature unit.</string>
+    <string name="meat_library_temperature">%1$s°%2$s</string>
+    <string name="meat_library_temperature_with_minimum">%1$s°%2$s (from %3$s°%2$s)</string>
 </resources>

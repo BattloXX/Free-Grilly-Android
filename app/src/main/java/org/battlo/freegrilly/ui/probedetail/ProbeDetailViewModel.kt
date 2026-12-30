@@ -75,7 +75,7 @@ class ProbeDetailViewModel @Inject constructor(
     fun muteAlarm() = viewModelScope.launch { repository.muteAlarm() }
     fun clearHistory() = viewModelScope.launch { repository.clearHistory(probeId) }
 
-    /** Sets both alarm limits in Celsius and preserves the rest of the probe configuration. */
+    /** Takes both alarm limits in Celsius. The adapter converts them to the device unit. */
     fun setAlarm(targetC: Float, minimumC: Float) {
         viewModelScope.launch {
             repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minimumC))

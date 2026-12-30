@@ -166,6 +166,7 @@ fun ProbeDetailScreen(
     alarmDraftProbe?.let { draft ->
         ProbeAlarmDialog(
             probe = draft,
+            unit = unit,
             onDismiss = { alarmDraftProbe = null },
             onSave = { targetC, minimumC ->
                 viewModel.setAlarm(targetC, minimumC)
@@ -207,20 +208,23 @@ fun ProbeDetailScreen(
 @Composable
 private fun ProbeAlarmDialog(
     probe: Probe,
+    unit: String,
     onDismiss: () -> Unit,
     onSave: (targetC: Float, minimumC: Float) -> Unit,
 ) {
     val initialMode = ProbeAlarm.mode(probe)
     var mode by remember { mutableStateOf(if (initialMode == AlarmMode.OFF) AlarmMode.TARGET else initialMode) }
-    var targetInput by remember {
-        mutableStateOf(if (initialMode == AlarmMode.OFF) "" else probe.resolvedTargetTemperature.alarmInput())
+    var targetInput by remember(unit) {
+        mutableStateOf(if (initialMode == AlarmMode.OFF) "" else TempUtils.formatInput(probe.resolvedTargetTemperature, unit))
     }
-    var minimumInput by remember {
-        mutableStateOf(if (initialMode == AlarmMode.RANGE) probe.resolvedMinimumTemperature.alarmInput() else "")
+    var minimumInput by remember(unit) {
+        mutableStateOf(if (initialMode == AlarmMode.RANGE) TempUtils.formatInput(probe.resolvedMinimumTemperature, unit) else "")
     }
-    val targetC = targetInput.replace(',', '.').toFloatOrNull()
-    val minimumC = minimumInput.replace(',', '.').toFloatOrNull()
+    val targetC = ProbeAlarm.parseInput(targetInput, unit)
+    val minimumC = ProbeAlarm.parseInput(minimumInput, unit)
     val valid = ProbeAlarm.isValid(mode, targetC, minimumC)
+    val symbol = TempUtils.unitSymbol(unit)
+    val bounds = ProbeAlarm.inputBounds(unit)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -241,8 +245,7 @@ private fun ProbeAlarmDialog(
                             selected = mode == option,
                             onClick = {
                                 if (option == AlarmMode.RANGE && minimumInput.isBlank()) {
-                                    val suggestionTarget = targetC?.takeIf { it.isFinite() } ?: 0f
-                                    minimumInput = ProbeAlarm.suggestedMinimum(suggestionTarget).alarmInput()
+                                    minimumInput = ProbeAlarm.suggestedMinimumInput(targetC, unit)
                                 }
                                 mode = option
                             },
@@ -254,7 +257,7 @@ private fun ProbeAlarmDialog(
                     OutlinedTextField(
                         value = minimumInput,
                         onValueChange = { minimumInput = it },
-                        label = { Text(stringResource(R.string.minimum_temperature_label)) },
+                        label = { Text(stringResource(R.string.minimum_temperature_label, symbol)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
@@ -265,7 +268,7 @@ private fun ProbeAlarmDialog(
                     OutlinedTextField(
                         value = targetInput,
                         onValueChange = { targetInput = it },
-                        label = { Text(stringResource(label)) },
+                        label = { Text(stringResource(label, symbol)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
@@ -273,7 +276,7 @@ private fun ProbeAlarmDialog(
                         val error = if (mode == AlarmMode.RANGE) R.string.alarm_range_invalid
                             else R.string.alarm_target_invalid
                         Text(
-                            stringResource(error),
+                            stringResource(error, bounds.first, bounds.last, symbol),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -298,8 +301,6 @@ private fun ProbeAlarmDialog(
         },
     )
 }
-
-private fun Float.alarmInput(): String = toString().removeSuffix(".0")
 
 @Composable
 private fun CalibrationCard(
