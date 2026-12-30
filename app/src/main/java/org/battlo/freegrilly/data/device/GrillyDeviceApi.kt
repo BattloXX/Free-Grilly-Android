@@ -12,6 +12,8 @@ interface GrillyDeviceApi {
     suspend fun info(): DeviceIdentity
     suspend fun status(): GrillState
     suspend fun probes(): List<Probe>
+    suspend fun startTimer(name: String, minutes: Int): DeviceTimer = error("Timers unsupported")
+    suspend fun cancelTimer(id: Int) { error("Timers unsupported") }
     suspend fun updateProbe(patch: ProbePatch)
     suspend fun changeTemperatureUnit(unit: String)
     suspend fun settings(): DeviceSettings
@@ -19,7 +21,7 @@ interface GrillyDeviceApi {
     suspend fun history(): List<HistorySeries>
     suspend fun clearHistory(probeId: Int)
     suspend fun muteAlarm(probeId: Int? = null)
-    suspend fun uploadFirmware(file: File, adminPassword: String = "")
+    suspend fun uploadFirmware(file: File, adminPassword: String = "", onBytesWritten: (Long) -> Unit = {})
     suspend fun wifiScan(): List<DeviceWifiNetwork>
     /** null means this firmware does not support events. */
     fun events(): Flow<GrillState>? = null

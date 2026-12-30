@@ -30,6 +30,13 @@ data class Probe(
     val type: String? = null,
     val calibrationOffsetC: Float? = null,
     val lidOpen: Boolean = false,
+    val etaRough: Boolean = false,
+    val stalled: Boolean? = null,
+    val lidOpenSupported: Boolean = false,
+    val steps: List<CookStep>? = null,
+    val nextStep: CookStep? = null,
+    val stepAlert: StepAlert? = null,
+    val restMinutes: Int? = null,
 ) {
     // Compatibility conveniences for the current Compose screens while they consume the neutral model.
     val resolvedId get() = id
@@ -50,6 +57,9 @@ data class GrillState(
     val cookSessionId: String? = null,
     val probes: List<Probe> = emptyList(),
     val diagnostics: Diagnostics = Diagnostics(),
+    val timerActive: Boolean = false,
+    val timers: List<DeviceTimer> = emptyList(),
+    val autoOffSeconds: Int? = null,
 ) {
     val name get() = identity.name
     val batteryMillivolts get() = diagnostics.batteryMillivolts ?: 0
@@ -65,6 +75,25 @@ data class ProbePatch(
     val minimumTemperatureC: Float? = null,
     val type: String? = null,
     val calibrationOffsetC: Float? = null,
+    val steps: List<CookStep>? = null,
+    val restMinutes: Int? = null,
+)
+
+data class CookStep(
+    val action: String,
+    val temperatureC: Float,
+    val ignored: Boolean = false,
+)
+
+data class StepAlert(val index: Int, val action: String)
+
+data class DeviceTimer(
+    val id: Int,
+    val name: String,
+    val remainingSeconds: Int,
+    val lengthSeconds: Int,
+    val done: Boolean,
+    val probeId: Int?,
 )
 
 data class DeviceSettings(

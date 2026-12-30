@@ -3,9 +3,11 @@ package org.battlo.freegrilly.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.AppTheme
 import org.battlo.freegrilly.data.Capabilities
 import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.ui.UserMessages
@@ -13,6 +15,8 @@ import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.hasFlag
 import org.battlo.freegrilly.domain.AlarmController
+import org.battlo.freegrilly.domain.CookingNoticeKind
+import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.service.MonitoringController
 import org.battlo.freegrilly.util.LocaleHelper
 import javax.inject.Inject
@@ -26,6 +30,15 @@ class SettingsViewModel @Inject constructor(
     private val alarmController: AlarmController,
     private val userMessages: UserMessages,
 ) : ViewModel() {
+
+    val appTheme = deviceStore.appTheme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppTheme.DARK)
+
+    fun setTheme(theme: AppTheme) = viewModelScope.launch {
+        runCatching { deviceStore.setAppTheme(theme) }.onFailure {
+            if (it is CancellationException) throw it
+            userMessages.show(R.string.error_save_theme)
+        }
+    }
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "celcius")
@@ -47,6 +60,31 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
 
     val isDemoMode = repository.isDemo
+    val disabledCookingNotices = deviceStore.disabledCookingNotices
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val supportedCookingNotices = combine(repository.statusFlow, repository.capabilitiesFlow) { state, flags ->
+        val reading = when (state) {
+            is GrillyUiState.Connected -> state
+            is GrillyUiState.Disconnected -> state.lastReading
+            is GrillyUiState.Loading -> state.retryReading?.lastReading
+            is GrillyUiState.Demo -> null
+        }
+        CookingNoticeKind.entries.filter { kind ->
+            when (kind) {
+                CookingNoticeKind.AUTO_OFF -> Capabilities.AUTO_OFF in flags
+                CookingNoticeKind.STALLED -> reading?.status?.probes?.any { it.stalled != null } == true
+                CookingNoticeKind.LID_OPEN -> reading?.status?.probes?.any { it.lidOpenSupported } == true
+                else -> true
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setCookingNotice(kind: CookingNoticeKind, enabled: Boolean) = viewModelScope.launch {
+        runCatching { deviceStore.setCookingNoticeEnabled(kind, enabled) }.onFailure {
+            if (it is CancellationException) throw it
+            userMessages.show(R.string.notice_settings_failed)
+        }
+    }
 
     // §8 — capabilities exposure for gating extension-point UI
     val capabilities: StateFlow<Set<String>> = repository.capabilitiesFlow

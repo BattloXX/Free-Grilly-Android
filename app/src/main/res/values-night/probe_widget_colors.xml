@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="probe_widget_surface">#261E1A</color>
+    <color name="probe_widget_text">#FFF1E8</color>
+    <color name="probe_widget_muted">#D5C1B5</color>
+    <color name="probe_widget_heating">#FFC398</color>
+    <color name="probe_widget_almost">#F5D17A</color>
+    <color name="probe_widget_ready">#9ADCB2</color>
+    <color name="probe_widget_alarm">#FFB0AB</color>
+</resources>

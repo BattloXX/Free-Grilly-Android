@@ -35,6 +35,9 @@ object Capabilities {
     const val DIAGNOSTICS = "diagnostics"
     /** Firmware cook-session id in GET /api/grill. */
     const val COOK_SESSION = "cook_session"
+    const val TIMERS = "timers"
+    const val STEPS = "steps"
+    const val AUTO_OFF = "auto_off"
 
     /** Firmware-specific capability names normalized to the app's names. */
     fun normalize(flags: List<String>): Set<String> = flags.map {

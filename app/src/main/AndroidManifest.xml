@@ -75,10 +75,26 @@
         </service>
 
         <receiver
+            android:name=".receiver.TimerAcknowledgeReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".receiver.AlarmMuteReceiver"
             android:exported="false" />
 
-        <!-- FileProvider for sharing downloaded APK with the package installer -->
+        <receiver
+            android:name=".widget.ProbeWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/probe_widget_info" />
+        </receiver>
+
+        <!-- Shares APK updates and session CSV files -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

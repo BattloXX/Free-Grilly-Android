@@ -2,4 +2,5 @@
 <paths>
     <!-- App-private external Downloads dir — used by DownloadManager for APK updates -->
     <external-files-path name="apk_downloads" path="Downloads/" />
+    <cache-path name="session_exports" path="session_exports/" />
 </paths>

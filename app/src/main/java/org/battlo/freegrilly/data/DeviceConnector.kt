@@ -24,6 +24,7 @@ import org.battlo.freegrilly.data.api.GrillyApiService
 import org.battlo.freegrilly.data.api.models.DeviceInfo
 import org.battlo.freegrilly.data.api.models.GrillStatusResponse
 import org.battlo.freegrilly.data.device.GrillyDeviceApiHolder
+import org.battlo.freegrilly.data.device.RetrofitGrillyDeviceApi
 import org.battlo.freegrilly.service.MonitoringController
 import org.battlo.freegrilly.util.Permissions
 import javax.inject.Inject
@@ -51,6 +52,7 @@ class DeviceConnector @Inject constructor(
 ) {
     private val TAG = "DeviceConnector"
     private val connectionMutex = Mutex()
+    private val firmwareDiscovery by lazy { NsdDiscovery(context) }
     @Volatile private var pendingReconnect: Job? = null
 
     /**
@@ -75,6 +77,66 @@ class DeviceConnector @Inject constructor(
     suspend fun connect(device: KnownDevice): ConnectResult {
         cancelReconnect()
         return connectLocked(device, restoreOnLaunch = false)
+    }
+
+    internal suspend fun <T> withSelectedDeviceRequest(uuid: String, request: suspend () -> T): T? =
+        connectionMutex.withLock {
+            if (!isSelectedDevice(uuid)) return@withLock null
+            repository.betweenPolls(request)
+        }
+
+    private suspend fun isSelectedDevice(uuid: String): Boolean =
+        !repository.isDemo.value && deviceStore.selectedDeviceUuid.first() == uuid
+
+    internal suspend fun <T> withFirmwareConnection(
+        uuid: String,
+        operation: suspend FirmwareConnection.() -> T,
+    ): T? = connectionMutex.withLock {
+        if (!isSelectedDevice(uuid) || !repository.activeCapabilities.hasFlag(Capabilities.OTA)) return@withLock null
+        val device = deviceStore.knownDevices.first().firstOrNull { it.uuid == uuid } ?: return@withLock null
+        val originalHost = baseUrlInterceptor.currentHost.value
+        val connection = FirmwareConnection(device)
+        repository.firmwareTransfer.value = true
+        try {
+            repository.pauseForConnectionChange(clearAlarms = false, resetHistory = false)
+            connection.operation()
+        } finally {
+            baseUrlInterceptor.currentHost.value = connection.verifiedHost ?: originalHost
+            repository.resumeConnection(demo = false, deviceUuid = uuid)
+            if (!monitoringController.isRunning.value) repository.onBackgroundMonitoringStopped()
+            repository.firmwareTransfer.value = false
+        }
+    }
+
+    /** All requests run under the connection lock, including rediscovery after reboot. */
+    internal inner class FirmwareConnection(private val device: KnownDevice) {
+        var verifiedHost: String? = null
+            private set
+
+        suspend fun reconnect(): DeviceInfo? {
+            var response: DeviceInfo? = null
+            this@DeviceConnector.reconnect(device.copy(ip = baseUrlInterceptor.currentHost.value), firmwareDiscovery) { candidate ->
+                baseUrlInterceptor.currentHost.value = candidate.ip
+                response = firmwareInfo()
+                if (response != null) verifiedHost = candidate.ip
+                response != null
+            }
+            return response
+        }
+
+        suspend fun firmwareInfo(): DeviceInfo? = requestInfo()?.takeIf {
+            it.resolvedUuid == device.uuid && it.resolvedFirmwareVersion.isNotBlank()
+        }
+
+        suspend fun confirm(info: DeviceInfo) {
+            require(info.resolvedUuid == device.uuid)
+            val updated = enrich(device.copy(ip = baseUrlInterceptor.currentHost.value), info)
+            verifiedHost = updated.ip
+            deviceApiHolder.selectForDevice(updated)
+            (deviceApiHolder.api as? RetrofitGrillyDeviceApi)?.acceptInfo(info)
+            repository.setCapabilities(updated.capabilities)
+            deviceStore.saveAndSelectDevice(updated)
+        }
     }
 
     private suspend fun connectLocked(device: KnownDevice, restoreOnLaunch: Boolean): ConnectResult =
@@ -128,7 +190,7 @@ class DeviceConnector @Inject constructor(
 
     private suspend fun <T> runOnSetupDevice(host: String, request: suspend () -> T): T {
         val oldHost = baseUrlInterceptor.currentHost.value
-        val oldAdapter = deviceApiHolder.api
+        val restoreAdapter = deviceApiHolder.snapshot()
         val demo = repository.isDemo.value
         val oldUuid = deviceStore.selectedDeviceUuid.first()?.takeUnless { it == "demo" }
         return try {
@@ -137,7 +199,7 @@ class DeviceConnector @Inject constructor(
             request()
         } finally {
             baseUrlInterceptor.currentHost.value = oldHost
-            deviceApiHolder.restore(oldAdapter)
+            restoreAdapter()
             repository.resumeConnection(demo = demo, deviceUuid = oldUuid)
         }
     }
@@ -149,7 +211,7 @@ class DeviceConnector @Inject constructor(
     ): ConnectResult {
         val oldUuid = deviceStore.selectedDeviceUuid.first()
         val oldHost = baseUrlInterceptor.currentHost.value
-        val oldAdapter = deviceApiHolder.api
+        val restoreAdapter = deviceApiHolder.snapshot()
         val oldCapabilities = repository.activeCapabilities.toList()
         val wasDemo = repository.isDemo.value
         val wasMonitoring = monitoringController.isRunning.value
@@ -162,11 +224,11 @@ class DeviceConnector @Inject constructor(
                 restore = {
                     if (savedDeviceAtLaunch == null) {
                         baseUrlInterceptor.currentHost.value = oldHost
-                        deviceApiHolder.restore(oldAdapter)
+                        restoreAdapter()
                         repository.setCapabilities(oldCapabilities)
                     } else {
                         baseUrlInterceptor.currentHost.value = savedDeviceAtLaunch.ip
-                        selectAdapter(savedDeviceAtLaunch)
+                        deviceApiHolder.selectForDevice(savedDeviceAtLaunch)
                         repository.setCapabilities(savedDeviceAtLaunch.capabilities)
                     }
                     repository.resumeConnection(
@@ -176,16 +238,23 @@ class DeviceConnector @Inject constructor(
                         // This grill was just unreachable. Polling continues and corrects the state.
                         unreachable = !switching && targetUuid != null,
                     )
-                    if (wasMonitoring || (restoreOnLaunch && monitoringEnabled)) {
-                        monitoringController.start()
-                    }
+                    if (restoreOnLaunch) monitoringController.startOnAppOpen(allowFirstStart = true)
+                    else if (wasMonitoring) monitoringController.start()
                 },
             ) {
                 if (switching || targetUuid == null) monitoringController.stop()
                 // Alarms and history of the old grill stay until the new one is confirmed.
-                repository.pauseForConnectionChange(clearAlarms = false, resetHistory = false)
+                repository.pauseForConnectionChange(
+                    clearAlarms = false,
+                    resetHistory = false,
+                    keepDisconnectedReading = !switching && targetUuid != null,
+                )
                 val result = attempt()
-                if (result.success && monitoringEnabled) monitoringController.start()
+                if (result.success && restoreOnLaunch) {
+                    monitoringController.startOnAppOpen(allowFirstStart = true)
+                } else if (result.success && monitoringEnabled) {
+                    monitoringController.start()
+                }
                 result
             }
         } catch (e: CancellationException) {
@@ -196,13 +265,20 @@ class DeviceConnector @Inject constructor(
         }
     }
 
-    private suspend fun connectKnownDevice(device: KnownDevice): ConnectResult {
-        if (DeviceHost.isValid(device.ip) && verifyAndSave(device)) return ConnectResult(true)
+    private suspend fun connectKnownDevice(device: KnownDevice): ConnectResult =
+        reconnect(device) { verifyAndSave(it, savedByHost = device.uuid == device.ip) }
+
+    private suspend fun reconnect(
+        device: KnownDevice,
+        discovery: NsdDiscovery = nsdDiscovery,
+        verify: suspend (KnownDevice) -> Boolean,
+    ): ConnectResult {
+        if (DeviceHost.isValid(device.ip) && verify(device)) return ConnectResult(true)
 
         // A saved hostname can still resolve after DHCP changes the device IP.
         val mdnsHost = device.mdnsHostname.takeIf { it.isNotBlank() }
             ?.let { if (it.endsWith(".local")) it else "$it.local" }
-        if (mdnsHost != null && DeviceHost.isValid(mdnsHost) && verifyAndSave(device.copy(ip = mdnsHost), savedByHost = device.uuid == device.ip)) {
+        if (mdnsHost != null && DeviceHost.isValid(mdnsHost) && verify(device.copy(ip = mdnsHost))) {
             return ConnectResult(true)
         }
 
@@ -218,16 +294,16 @@ class DeviceConnector @Inject constructor(
         }
 
         Log.d(TAG, "Fast/hostname path failed for ${device.name}; starting mDNS re-discovery")
-        nsdDiscovery.startDiscovery(includeOriginal = true, targetUuid = device.uuid)
+        discovery.startDiscovery(includeOriginal = true, targetUuid = device.uuid)
         val found = try {
             withTimeoutOrNull(15_000) {
-                nsdDiscovery.state.filterIsInstance<DiscoveryState.Found>().first()
+                discovery.state.filterIsInstance<DiscoveryState.Found>().first()
             }
         } finally {
-            nsdDiscovery.stopDiscovery()
+            discovery.stopDiscovery()
         }
 
-        if (found != null && verifyAndSave(device.copy(ip = found.ip), savedByHost = device.uuid == device.ip)) return ConnectResult(true)
+        if (found != null && verify(device.copy(ip = found.ip))) return ConnectResult(true)
         return ConnectResult(false, R.string.connection_device_not_found)
     }
 
@@ -306,12 +382,6 @@ class DeviceConnector @Inject constructor(
         )
     }
 
-    private fun selectAdapter(device: KnownDevice) {
-        deviceApiHolder.selectForFirmware(
-            device.firmwareName.ifBlank { if (device.firmwareVariant == FirmwareVariant.GRILLY_PLUS) "grilly-plus" else "" },
-        )
-    }
-
     private suspend fun persistDevice(device: KnownDevice) {
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
@@ -319,7 +389,7 @@ class DeviceConnector @Inject constructor(
                 repository.pauseForConnectionChange(clearAlarms = true, resetHistory = true)
             }
             deviceStore.saveAndSelectDevice(device)
-            selectAdapter(device)
+            deviceApiHolder.selectForDevice(device)
             repository.setCapabilities(device.capabilities)
             repository.resumeConnection(demo = false, deviceUuid = device.uuid, seedHistory = true)
         }

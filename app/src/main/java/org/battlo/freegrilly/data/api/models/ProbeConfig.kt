@@ -24,6 +24,8 @@ data class ProbeConfig(
     @SerialName("reference_celcius") val referenceCelcius: Float = 0f,
     @SerialName("reference_beta") val referenceBeta: Float = 0f,
     @SerialName("offset_celcius") val offsetCelcius: Float? = null,
+    @SerialName("rest_minutes") val restMinutes: Int? = null,
+    val steps: List<ConfiguredStep>? = null,
 ) {
     val resolvedId: Int get() = id.takeIf { it != 0 } ?: probeId
 }
@@ -37,4 +39,6 @@ data class GrillyPlusProbePatch(
     @SerialName("minimum_temperature") val minimumTemperature: Float? = null,
     @SerialName("probe_type") val probeType: String? = null,
     @SerialName("offset_celcius") val offsetCelcius: Float? = null,
+    @SerialName("rest_minutes") val restMinutes: Int? = null,
+    val steps: List<StepSetting>? = null,
 )

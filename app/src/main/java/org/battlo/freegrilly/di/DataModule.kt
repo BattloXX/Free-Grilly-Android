@@ -18,7 +18,7 @@ object DataModule {
     @Singleton
     fun provideFoodDatabase(@ApplicationContext context: Context): FoodDatabase =
         Room.databaseBuilder(context, FoodDatabase::class.java, "food_db")
-            .fallbackToDestructiveMigration()
+            .addMigrations(FoodDatabase.MIGRATION_1_2)
             .build()
 
     @Provides
@@ -28,7 +28,7 @@ object DataModule {
     @Singleton
     fun provideHistoryDatabase(@ApplicationContext context: Context): HistoryDatabase =
         Room.databaseBuilder(context, HistoryDatabase::class.java, "history_db")
-            .addMigrations(HistoryDatabase.MIGRATION_1_2)
+            .addMigrations(HistoryDatabase.MIGRATION_1_2, HistoryDatabase.MIGRATION_2_3)
             .build()
 
     @Provides

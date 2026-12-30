@@ -3,9 +3,13 @@ package org.battlo.freegrilly.data.food
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,36 +19,46 @@ class FoodRepository @Inject constructor(
     private val foodDao: FoodDao,
 ) {
     private val jsonParser = Json { ignoreUnknownKeys = true }
-    private var _bundledFoods: List<FoodItem> = emptyList()
+    private val loadMutex = Mutex()
+    private val loadedFoods = MutableStateFlow<List<FoodItem>?>(null)
 
-    val bundledFoods: List<FoodItem> get() = _bundledFoods
-    val customFoods: Flow<List<FoodEntity>> = foodDao.getAll()
-    val favorites: Flow<List<FoodEntity>> = foodDao.getFavorites()
+    val bundledFoods = loadedFoods.asStateFlow()
+    val customFoods = foodDao.getAll()
+    val bundledFavoriteIds = foodDao.getBundledFavoriteIds()
 
-    suspend fun loadBundledFoods() {
-        if (_bundledFoods.isNotEmpty()) return
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val json = context.assets.open("foods.json").bufferedReader().readText()
-                _bundledFoods = jsonParser.decodeFromString<List<FoodItem>>(json)
-            }
+    suspend fun loadBundledFoods() = loadMutex.withLock {
+        if (loadedFoods.value != null) return@withLock
+        loadedFoods.value = withContext(Dispatchers.IO) {
+            val json = context.assets.open("foods.json").bufferedReader().use { it.readText() }
+            jsonParser.decodeFromString<List<FoodItem>>(json)
         }
     }
 
-    fun getCategories(): List<String> = _bundledFoods.map { it.category }.distinct().sorted()
-
-    fun getFoodsByCategory(category: String): List<FoodItem> =
-        _bundledFoods.filter { it.category == category }
-
-    fun searchFoods(query: String, languageCode: String = "de"): List<FoodItem> {
-        val q = query.lowercase()
-        return _bundledFoods.filter { food ->
-            val name = if (languageCode == "en") food.nameEn else food.nameDe
-            name.lowercase().contains(q) || food.category.contains(q)
+    suspend fun saveCustomFood(food: FoodEntity?, name: String, language: String, temperatures: FoodTemperatures) {
+        if (food == null) {
+            foodDao.insert(FoodEntity(
+                id = UUID.randomUUID().toString(),
+                nameDe = name,
+                nameEn = name,
+                category = "custom",
+                targetC = temperatures.targetC,
+                minC = temperatures.minC,
+            ))
+        } else {
+            val sameName = food.nameDe == food.nameEn
+            val nameDe = if (sameName || language == "de") name else food.nameDe
+            val nameEn = if (sameName || language == "en") name else food.nameEn
+            check(foodDao.update(food.id, nameDe, nameEn, temperatures.targetC, temperatures.minC) == 1)
         }
     }
 
-    suspend fun addCustomFood(food: FoodEntity) = foodDao.insert(food)
     suspend fun deleteCustomFood(id: String) = foodDao.deleteById(id)
-    suspend fun toggleFavorite(id: String, current: Boolean) = foodDao.setFavorite(id, !current)
+
+    suspend fun setFavorite(id: String, custom: Boolean, favorite: Boolean) {
+        when {
+            custom -> foodDao.setFavorite(id, favorite)
+            favorite -> foodDao.addBundledFavorite(BundledFoodFavorite(id))
+            else -> foodDao.deleteBundledFavorite(id)
+        }
+    }
 }

@@ -5,11 +5,14 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.data.Capabilities
+import org.battlo.freegrilly.data.supports
 import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.domain.AlarmController
+import org.battlo.freegrilly.domain.TrackedTimer
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.ui.UserMessages
 import javax.inject.Inject
@@ -25,7 +28,16 @@ class DashboardViewModel @Inject constructor(
 
     val unacknowledgedAlarms = alarmController.unacknowledged
 
+    val timers = repository.timers
+    val features = repository.features
+
+    suspend fun startTimer(name: String, minutes: Int): Boolean = repository.startTimer(name, minutes).isSuccess
+    suspend fun cancelTimer(timer: TrackedTimer): Boolean = repository.cancelTimer(timer).isSuccess
+    fun acknowledgeTimer(token: Int) = repository.acknowledgeTimer(token)
+
     val uiState: StateFlow<GrillyUiState> = repository.statusFlow
+    val supportsEta = repository.capabilitiesFlow.map { it.supports(Capabilities.ETA) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "celcius")

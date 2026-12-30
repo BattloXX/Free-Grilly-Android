@@ -42,7 +42,8 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         requestRuntimePermissions()
         setContent {
-            FreeGrillyTheme {
+            val theme by mainViewModel.appTheme.collectAsState()
+            FreeGrillyTheme(theme) {
                 val windowSizeClass = calculateWindowSizeClass(this)
                 val startDestination by mainViewModel.startDestination.collectAsState()
                 val destination = startDestination
@@ -51,10 +52,16 @@ class MainActivity : AppCompatActivity() {
                         windowSizeClass = windowSizeClass,
                         startDestination = destination,
                         userMessages = mainViewModel.userMessages,
+                        firmwareUpdates = mainViewModel.firmwareUpdates,
                     )
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        mainViewModel.onAppOpened()
     }
 
     /** Request the dangerous permissions NSD discovery and alarm notifications need (API 33+). */

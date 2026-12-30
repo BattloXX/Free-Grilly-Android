@@ -28,7 +28,10 @@ data class GrillStatusResponse(
     @SerialName("firmware_version") val legacyFirmwareVersion: String = "",
     @SerialName("cook_session") val cookSession: CookSessionDto? = null,
     @SerialName("cook_session_id") val cookSessionId: String? = null,
-    val probes: List<ProbeStatus> = emptyList()
+    val probes: List<ProbeStatus> = emptyList(),
+    val timers: List<GrillTimer> = emptyList(),
+    @SerialName("alarm_timers") val alarmTimers: Int = 0,
+    @SerialName("auto_off_in_seconds") val autoOffInSeconds: Int? = null,
 ) {
     /** Resolved UUID: BattloXX firmware → "uuid", epiecs → "unique_id" */
     val resolvedUuid: String get() = uuid.ifBlank { uniqueId }
@@ -54,9 +57,16 @@ data class ProbeStatus(
     @SerialName("minimum_temperature") val minimumTemperature: Float? = 0f,
     val alarm: Boolean = false,
     @SerialName("eta_seconds") val etaSeconds: Int = -1,
-    @SerialName("lid_open") val lidOpen: Boolean = false
+    @SerialName("lid_open") val lidOpenReported: Boolean? = null,
+    @SerialName("eta_rough") val etaRough: Boolean = false,
+    val stalled: Boolean? = null,
+    @SerialName("rest_minutes") val restMinutes: Int? = null,
+    @SerialName("next_step") val nextStep: StepSetting? = null,
+    @SerialName("step_alert") val stepAlert: Int = -1,
+    @SerialName("step_alert_action") val stepAlertAction: String = "",
 ) {
     val resolvedId: Int get() = id.takeIf { it != 0 } ?: probeId
+    val lidOpen: Boolean get() = lidOpenReported == true
     val resolvedTemperature: Float get() = temperature ?: 0f
     val resolvedTargetTemperature: Float get() = targetTemperature ?: 0f
     val resolvedMinimumTemperature: Float get() = minimumTemperature ?: 0f

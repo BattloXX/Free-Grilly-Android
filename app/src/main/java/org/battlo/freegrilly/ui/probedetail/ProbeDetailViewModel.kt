@@ -7,13 +7,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.Capabilities
+import org.battlo.freegrilly.data.supports
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.ui.UserMessages
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.GrillyUiState
+import org.battlo.freegrilly.data.device.model.CookStep
 import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.data.device.model.ProbePatch
-import org.battlo.freegrilly.data.history.Downsample
 import org.battlo.freegrilly.data.history.TempSample
 import org.battlo.freegrilly.domain.AlarmController
 import javax.inject.Inject
@@ -41,6 +43,26 @@ class ProbeDetailViewModel @Inject constructor(
         .map { it[probeId] }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val features = repository.features
+    val timers = repository.timers
+    val deviceUnit = repository.statusFlow.map { state ->
+        when (state) {
+            is GrillyUiState.Connected -> state.status.temperatureUnit
+            is GrillyUiState.Demo -> state.status?.temperatureUnit
+            else -> null
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    suspend fun loadCookingConfig(): Probe? = repository.getProbe(probeId)
+
+    suspend fun saveCookingConfig(steps: List<CookStep>?, restMinutes: Int?): Boolean =
+        if (steps == null && restMinutes == null) true
+        else repository.updateCookingConfig(ProbePatch(probeId, steps = steps, restMinutes = restMinutes)).isSuccess
+
+    val grillOnline = repository.statusFlow
+        .map { it is GrillyUiState.Connected || it is GrillyUiState.Demo }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val liveProbe = repository.statusFlow
         .map { state ->
             val status = when (state) {
@@ -54,7 +76,14 @@ class ProbeDetailViewModel @Inject constructor(
 
     private val configuredProbe = MutableStateFlow<Probe?>(null)
     val probe: StateFlow<Probe?> = combine(liveProbe, configuredProbe) { live, configured ->
-        live?.copy(calibrationOffsetC = configured?.calibrationOffsetC ?: live.calibrationOffsetC)
+        if (live == null) configured
+        else if (live.connected) live.copy(calibrationOffsetC = configured?.calibrationOffsetC ?: live.calibrationOffsetC)
+        else live.copy(
+            name = live.name.ifBlank { configured?.name.orEmpty() },
+            targetTemperatureC = live.targetTemperatureC ?: configured?.targetTemperatureC,
+            minimumTemperatureC = live.minimumTemperatureC ?: configured?.minimumTemperatureC,
+            calibrationOffsetC = configured?.calibrationOffsetC ?: live.calibrationOffsetC,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
@@ -65,20 +94,23 @@ class ProbeDetailViewModel @Inject constructor(
     val window: StateFlow<HistoryWindow> = windowState.asStateFlow()
     fun setWindow(w: HistoryWindow) { windowState.value = w }
 
-    /** Time-stamped, window-filtered and downsampled samples for the chart. */
+    /** Time-stamped, window-filtered samples for the chart. */
     val samples: StateFlow<List<TempSample>> =
         combine(repository.observeSamples(probeId), windowState) { all, w ->
-            val filtered = if (w.durationMs == null || all.isEmpty()) {
+            if (w.durationMs == null || all.isEmpty()) {
                 all
             } else {
                 val cutoff = all.last().tsMs - w.durationMs
                 all.filter { it.tsMs >= cutoff }
             }
-            Downsample.minMax(filtered, 300)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "celcius")
+
+    val supportsEta = combine(repository.capabilitiesFlow, repository.isDemo) { flags, demo ->
+        demo || flags.supports(Capabilities.ETA)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val supportsClearHistory: StateFlow<Boolean> = repository.features
         .map { it.clearHistory }
@@ -98,11 +130,19 @@ class ProbeDetailViewModel @Inject constructor(
 
     /** Takes both alarm limits in Celsius. The adapter converts them to the device unit. */
     suspend fun setAlarm(targetC: Float, minimumC: Float): Boolean =
-        repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minimumC)).isSuccess
+        repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minimumC))
+            .onSuccess { updateConfiguredProbe { it.copy(targetTemperatureC = targetC, minimumTemperatureC = minimumC) } }
+            .isSuccess
 
     /** Rename the probe; everything else (type, target, calibration) is preserved. */
     suspend fun setName(name: String): Boolean =
-        repository.patchProbe(ProbePatch(probeId, name = name.trim())).isSuccess
+        repository.patchProbe(ProbePatch(probeId, name = name.trim()))
+            .onSuccess { updateConfiguredProbe { it.copy(name = name.trim()) } }
+            .isSuccess
+
+    private fun updateConfiguredProbe(update: (Probe) -> Probe) {
+        configuredProbe.update { update(it ?: Probe(id = probeId)) }
+    }
 
     /** The firmware accepts this value in Celsius even if the app displays Fahrenheit. */
     fun setCalibrationOffset(offsetC: Float) {

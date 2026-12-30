@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
 
 // Primary — ember orange
 val Ember = Color(0xFFFF5F00)
-val OnEmber = Color(0xFFFFFFFF)
+val OnEmber = Color(0xFF000000)
 val EmberContainer = Color(0xFF3D1600)
 val OnEmberContainer = Color(0xFFFFDBCB)
 
@@ -25,8 +25,8 @@ val TertiaryContainer = Color(0xFF514728)
 val OnTertiaryContainer = Color(0xFFF1E1A6)
 
 // Error
-val CriticalRed = Color(0xFFFF1744)
-val OnCriticalRed = Color(0xFFFFFFFF)
+val CriticalRed = Color(0xFFFF6B78)
+val OnCriticalRed = Color(0xFF000000)
 val ErrorContainer = Color(0xFF93000A)
 val OnErrorContainer = Color(0xFFFFDAD6)
 
@@ -63,8 +63,8 @@ val Scrim = Color(0xFF000000)
 // Semantic / custom Grilly colors (exposed via LocalGrillyColors)
 // ---------------------------------------------------------------------------
 
-val EmberOrange = Color(0xFFFF5F00)
+val EmberOrange = Ember
 val SuccessGreen = Color(0xFF00E676)
 val WarningAmber = Color(0xFFFFB300)
-val ProbeInactive = Color(0xFF5B4137)
-val TempDisplay = Color(0xFFFFDBCB)
+val ProbeInactive = Color(0xFFB7B7B7)
+val TempDisplay = OnSurface
