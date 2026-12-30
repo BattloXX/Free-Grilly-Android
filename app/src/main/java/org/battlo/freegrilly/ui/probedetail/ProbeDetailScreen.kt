@@ -2,7 +2,6 @@ package org.battlo.freegrilly.ui.probedetail
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -14,7 +13,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,12 +24,14 @@ import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.domain.AlarmMode
 import org.battlo.freegrilly.domain.ProbeStatus
 import org.battlo.freegrilly.domain.ProbeAlarm
+import org.battlo.freegrilly.domain.probeRangePresets
+import org.battlo.freegrilly.domain.probeTargetPresets
+import org.battlo.freegrilly.domain.stepProbeTemperature
 import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.ui.components.AlarmBanner
 import org.battlo.freegrilly.ui.components.CompactHeader
 import org.battlo.freegrilly.ui.components.probeStatusLabel
 import org.battlo.freegrilly.ui.components.remainingTime
-import org.battlo.freegrilly.ui.components.TimeSeriesChart
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import kotlin.math.roundToInt
 
@@ -43,6 +43,7 @@ fun ProbeDetailScreen(
     onOpenLibrary: (Int) -> Unit,
     viewModel: ProbeDetailViewModel = hiltViewModel(),
 ) {
+    val grillOnline by viewModel.grillOnline.collectAsStateWithLifecycle()
     val probe by viewModel.probe.collectAsStateWithLifecycle()
     val alarm by viewModel.unacknowledgedAlarm.collectAsStateWithLifecycle()
     val samples by viewModel.samples.collectAsStateWithLifecycle()
@@ -54,6 +55,7 @@ fun ProbeDetailScreen(
     val colors = LocalGrillyColors.current
     var alarmDraftProbe by remember { mutableStateOf<Probe?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
     val saveScope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
@@ -84,7 +86,11 @@ fun ProbeDetailScreen(
             probe?.let { p ->
                 val mode = ProbeAlarm.mode(p)
                 val status = ProbeStatus.from(p, alarm != null)
-                val label = probeStatusLabel(p, status, alarm != null)
+                val label = when {
+                    !grillOnline -> stringResource(R.string.monitor_disconnected)
+                    !p.connected -> stringResource(R.string.probe_unplugged)
+                    else -> probeStatusLabel(p, status, alarm != null)
+                }
                 val temperature = p.temperatureC?.takeIf { p.connected }?.let { TempUtils.format(it, unit, 1) }
                 val threshold = ProbeAlarm.temperatureLabel(p, unit)?.let {
                     stringResource(if (mode == AlarmMode.TARGET) R.string.probe_target_value else R.string.probe_range_value, it)
@@ -112,7 +118,7 @@ fun ProbeDetailScreen(
                     }
                 }
 
-                if (samples.size > 2) {
+                if (samples.isNotEmpty()) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.padding(16.dp)) {
                             Text(stringResource(R.string.temperature_history), style = MaterialTheme.typography.titleSmall)
@@ -127,14 +133,9 @@ fun ProbeDetailScreen(
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            TimeSeriesChart(
-                                data = samples,
-                                targetTemp = p.targetTemperatureC,
-                                minimumTemp = p.minimumTemperatureC,
+                            ProbeHistoryChart(
+                                samples, p, unit,
                                 color = if (status == ProbeStatus.ALARM) colors.criticalRed else colors.tempDisplay,
-                                modifier = Modifier.fillMaxWidth(),
-                                strokeWidth = 2f,
-                                plotHeight = 150.dp,
                             )
                         }
                     }
@@ -142,12 +143,12 @@ fun ProbeDetailScreen(
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { alarmDraftProbe = p }) {
-                        Icon(Icons.Default.Edit, null)
+                        Icon(Icons.Default.Edit, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.edit_alarm))
                     }
                     Button(onClick = { onOpenLibrary(probeId) }) {
-                        Icon(Icons.Default.MenuBook, null)
+                        Icon(Icons.Default.MenuBook, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.assign_food))
                     }
@@ -161,7 +162,7 @@ fun ProbeDetailScreen(
                     )
                 }
                 if (supportsClearHistory) {
-                    TextButton(onClick = { viewModel.clearHistory() }) {
+                    TextButton(onClick = { showClearHistoryDialog = true }) {
                         Text(stringResource(R.string.clear_history))
                     }
                 }
@@ -169,6 +170,23 @@ fun ProbeDetailScreen(
                 CircularProgressIndicator()
             }
         }
+    }
+
+    if (showClearHistoryDialog && supportsClearHistory) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text(stringResource(R.string.clear_history)) },
+            text = { Text(stringResource(R.string.confirm_clear_probe_history)) },
+            confirmButton = {
+                Button(onClick = {
+                    showClearHistoryDialog = false
+                    viewModel.clearHistory()
+                }) { Text(stringResource(R.string.clear_history)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 
     alarmDraftProbe?.let { draft ->
@@ -302,26 +320,46 @@ private fun ProbeAlarmDialog(
                     }
                 }
                 if (mode == AlarmMode.RANGE) {
-                    OutlinedTextField(
-                        enabled = !saving,
+                    ProbeTemperatureField(
                         value = minimumInput,
+                        label = stringResource(R.string.minimum_temperature_label, symbol),
+                        enabled = !saving,
                         onValueChange = { minimumInput = it },
-                        label = { Text(stringResource(R.string.minimum_temperature_label, symbol)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        onStep = { minimumInput = stepProbeTemperature(minimumInput, it, unit) },
                     )
                 }
                 if (mode != AlarmMode.OFF) {
                     val label = if (mode == AlarmMode.RANGE) R.string.maximum_temperature_label
                         else R.string.target_temperature_label
-                    OutlinedTextField(
-                        enabled = !saving,
+                    ProbeTemperatureField(
                         value = targetInput,
+                        label = stringResource(label, symbol),
+                        enabled = !saving,
                         onValueChange = { targetInput = it },
-                        label = { Text(stringResource(label, symbol)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        onStep = { targetInput = stepProbeTemperature(targetInput, it, unit) },
                     )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (mode == AlarmMode.RANGE) {
+                            probeRangePresets(unit).forEach { preset ->
+                                AssistChip(
+                                    onClick = {
+                                        minimumInput = preset.first.toString()
+                                        targetInput = preset.last.toString()
+                                    },
+                                    enabled = !saving,
+                                    label = { Text(stringResource(R.string.probe_range_preset, preset.first, preset.last, symbol)) },
+                                )
+                            }
+                        } else {
+                            probeTargetPresets(unit).forEach { preset ->
+                                AssistChip(
+                                    onClick = { targetInput = preset.toString() },
+                                    enabled = !saving,
+                                    label = { Text(stringResource(R.string.probe_target_preset, preset, symbol)) },
+                                )
+                            }
+                        }
+                    }
                     if (!valid) {
                         val error = if (mode == AlarmMode.RANGE) R.string.alarm_range_invalid
                             else R.string.alarm_target_invalid

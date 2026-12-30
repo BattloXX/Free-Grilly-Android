@@ -58,6 +58,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        mainViewModel.onAppOpened()
+    }
+
     /** Request the dangerous permissions NSD discovery and alarm notifications need (API 33+). */
     private fun requestRuntimePermissions() {
         val toRequest = Permissions.startupRequests().filter {

@@ -1,5 +1,8 @@
 package org.battlo.freegrilly.ui.onboarding
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -11,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -20,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.api.DeviceHost
 import org.battlo.freegrilly.data.api.models.WifiNetwork
+import org.battlo.freegrilly.data.device.model.DeviceIdentity
 import org.battlo.freegrilly.ui.components.StepIndicator
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 
@@ -31,6 +37,9 @@ fun OnboardingScreen(
 ) {
     val step by viewModel.step.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val loading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val input by viewModel.input.collectAsStateWithLifecycle()
+    val manualHost by viewModel.manualHost.collectAsStateWithLifecycle()
     val colors = LocalGrillyColors.current
 
     LaunchedEffect(step) {
@@ -41,9 +50,7 @@ fun OnboardingScreen(
         AlertDialog(
             onDismissRequest = { viewModel.clearError() },
             title = { Text(stringResource(R.string.onboarding_error_title)) },
-            text = { Text(if (msg is OnboardingError.RequestFailed) {
-                stringResource(msg.messageRes, msg.detail.orEmpty())
-            } else stringResource(msg.messageRes)) },
+            text = { Text(stringResource(msg)) },
             confirmButton = { TextButton(onClick = { viewModel.clearError() }) { Text(stringResource(R.string.ok)) } },
         )
     }
@@ -53,7 +60,7 @@ fun OnboardingScreen(
         is OnboardingStep.WifiScan -> 1
         is OnboardingStep.Credentials -> 2
         is OnboardingStep.Provisioning -> 3
-        is OnboardingStep.Discovery, is OnboardingStep.Complete -> 4
+        is OnboardingStep.Discovery, is OnboardingStep.DiscoveryFailed, is OnboardingStep.Complete -> 4
     }
 
     Column(
@@ -81,6 +88,7 @@ fun OnboardingScreen(
 
         when (val s = step) {
             is OnboardingStep.ApConnect -> ApConnectStep(
+                loading = loading,
                 onNext = { viewModel.onApConnected() },
                 onDemo = { viewModel.skipToDemo() },
             )
@@ -95,12 +103,19 @@ fun OnboardingScreen(
             is OnboardingStep.Credentials -> CredentialsStep(
                 networks = s.networks,
                 firmware = s.firmware,
-                onSubmit = { ssid, pw, name, unit -> viewModel.onCredentialsSubmitted(ssid, pw, name, unit) },
+                input = input,
+                onInput = viewModel::updateInput,
+                onSelectNetwork = viewModel::selectNetwork,
+                onRescan = viewModel::rescanWifi,
+                onSubmit = viewModel::onCredentialsSubmitted,
             )
             is OnboardingStep.Provisioning -> LoadingStep(stringResource(R.string.provisioning))
             is OnboardingStep.Discovery -> LoadingStep(
                 stringResource(R.string.discovering_device),
                 stringResource(R.string.waiting_for_home_wifi),
+            )
+            is OnboardingStep.DiscoveryFailed -> DiscoveryFailedStep(
+                loading, manualHost, viewModel::updateManualHost, viewModel::retryDiscovery, viewModel::connectManually,
             )
             is OnboardingStep.Complete -> LoadingStep(stringResource(R.string.connecting))
         }
@@ -108,7 +123,9 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun ApConnectStep(onNext: () -> Unit, onDemo: () -> Unit) {
+private fun ApConnectStep(loading: Boolean, onNext: () -> Unit, onDemo: () -> Unit) {
+    val context = LocalContext.current
+    var settingsUnavailable by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.step_ap_connect_title), style = MaterialTheme.typography.headlineSmall)
         Text(
@@ -116,10 +133,21 @@ private fun ApConnectStep(onNext: () -> Unit, onDemo: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = {
+                try {
+                    context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                } catch (_: ActivityNotFoundException) {
+                    settingsUnavailable = true
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.open_wifi_settings)) }
+        if (settingsUnavailable) Text(stringResource(R.string.system_settings_unavailable))
+        Button(onClick = onNext, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.connected_continue))
         }
-        TextButton(onClick = onDemo, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = onDemo, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.use_demo_mode))
         }
     }
@@ -140,19 +168,20 @@ private fun LoadingStep(message: String, supportingMessage: String? = null) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CredentialsStep(
     networks: List<WifiNetwork>,
-    firmware: org.battlo.freegrilly.data.device.model.DeviceIdentity,
-    onSubmit: (String, String, String, String) -> Unit,
+    firmware: DeviceIdentity,
+    input: WifiSetupInput,
+    onInput: (WifiSetupInput) -> Unit,
+    onSelectNetwork: (WifiNetwork) -> Unit,
+    onRescan: () -> Unit,
+    onSubmit: (String) -> Unit,
 ) {
-    var selectedSsid by remember { mutableStateOf(networks.firstOrNull()?.ssid ?: "") }
-    var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var grillName by remember { mutableStateOf("My BBQ") }
-    var unit by remember { mutableStateOf("celcius") }
     var expandSsid by remember { mutableStateOf(false) }
+    val ssidInvalid = input.ssid.isNotEmpty() && !isValidWifiSsid(input.ssid)
+    val passwordInvalid = input.password.isNotEmpty() && !isValidWifiPassword(input.password, false)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.step_credentials_title), style = MaterialTheme.typography.headlineSmall)
@@ -164,60 +193,119 @@ private fun CredentialsStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        ExposedDropdownMenuBox(expanded = expandSsid, onExpandedChange = { expandSsid = it }) {
-            OutlinedTextField(
-                value = selectedSsid,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.wifi_network_name)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expandSsid) },
-                modifier = Modifier.menuAnchor().fillMaxWidth(),
-            )
-            ExposedDropdownMenu(expanded = expandSsid, onDismissRequest = { expandSsid = false }) {
-                networks.forEach { net ->
-                    DropdownMenuItem(
-                        text = { Text("${net.ssid}  (${net.resolvedRssi} dBm, ${net.resolvedEncryption})") },
-                        onClick = { selectedSsid = net.ssid; expandSsid = false },
-                    )
+        if (networks.isNotEmpty()) {
+            Box {
+                OutlinedButton(onClick = { expandSsid = true }) {
+                    Text(stringResource(R.string.onboarding_select_wifi))
+                }
+                DropdownMenu(expanded = expandSsid, onDismissRequest = { expandSsid = false }) {
+                    networks.forEach { net ->
+                        DropdownMenuItem(
+                            text = { Text("${net.ssid}  (${net.resolvedRssi} dBm, ${net.resolvedEncryption})") },
+                            onClick = {
+                                onSelectNetwork(net)
+                                expandSsid = false
+                            },
+                        )
+                    }
                 }
             }
+        } else {
+            OutlinedButton(onClick = onRescan) { Text(stringResource(R.string.onboarding_search_wifi_again)) }
+        }
+        OutlinedTextField(
+            value = input.ssid,
+            onValueChange = { onInput(input.copy(ssid = it)) },
+            label = { Text(stringResource(R.string.wifi_network_name)) },
+            supportingText = {
+                Text(stringResource(if (ssidInvalid) R.string.onboarding_ssid_length else R.string.onboarding_manual_wifi_hint))
+            },
+            isError = ssidInvalid,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        FilterChip(
+            selected = input.openNetwork,
+            onClick = { onInput(input.copy(openNetwork = !input.openNetwork)) },
+            label = { Text(stringResource(R.string.onboarding_open_wifi)) },
+        )
+        if (!input.openNetwork) {
+            OutlinedTextField(
+                value = input.password,
+                onValueChange = { onInput(input.copy(password = it)) },
+                label = { Text(stringResource(R.string.password)) },
+                supportingText = { Text(stringResource(R.string.onboarding_password_length)) },
+                isError = passwordInvalid,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text(stringResource(R.string.password)) },
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = {
-                IconButton(
-                    onClick = { showPassword = !showPassword },
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Icon(
-                        if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                        contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password),
-                    )
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        OutlinedTextField(
-            value = grillName,
-            onValueChange = { grillName = it },
+            value = input.grillName,
+            onValueChange = { onInput(input.copy(grillName = it)) },
             label = { Text(stringResource(R.string.grill_name)) },
+            placeholder = { Text(stringResource(R.string.onboarding_default_grill_name)) },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = unit == "celcius", onClick = { unit = "celcius" }, label = { Text("°C") }, modifier = Modifier.weight(1f))
-            FilterChip(selected = unit == "fahrenheit", onClick = { unit = "fahrenheit" }, label = { Text("°F") }, modifier = Modifier.weight(1f))
+            FilterChip(selected = input.unit == "celcius", onClick = { onInput(input.copy(unit = "celcius")) }, label = { Text(stringResource(R.string.onboarding_unit_celsius)) }, modifier = Modifier.weight(1f))
+            FilterChip(selected = input.unit == "fahrenheit", onClick = { onInput(input.copy(unit = "fahrenheit")) }, label = { Text(stringResource(R.string.onboarding_unit_fahrenheit)) }, modifier = Modifier.weight(1f))
         }
 
+        val defaultGrillName = stringResource(R.string.onboarding_default_grill_name)
         Button(
-            onClick = { onSubmit(selectedSsid, password, grillName, unit) },
-            enabled = selectedSsid.isNotEmpty() && password.isNotEmpty() && grillName.isNotEmpty(),
+            onClick = { onSubmit(defaultGrillName) },
+            enabled = input.isValid,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.configure_device)) }
+    }
+}
+
+@Composable
+private fun DiscoveryFailedStep(
+    loading: Boolean,
+    host: String,
+    onHostChange: (String) -> Unit,
+    onRetry: () -> Unit,
+    onConnect: () -> Unit,
+) {
+    var manualEntry by remember { mutableStateOf(host.isNotEmpty()) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.onboarding_error_device_not_found))
+        Button(onClick = onRetry, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.onboarding_search_again))
+        }
+        if (manualEntry) {
+            OutlinedTextField(
+                value = host,
+                onValueChange = onHostChange,
+                label = { Text(stringResource(R.string.device_ip_address)) },
+                singleLine = true,
+                enabled = !loading,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(
+                onClick = onConnect,
+                enabled = !loading && DeviceHost.normalize(host) != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.connect)) }
+        } else {
+            OutlinedButton(onClick = { manualEntry = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.manual_ip_title))
+            }
+        }
     }
 }

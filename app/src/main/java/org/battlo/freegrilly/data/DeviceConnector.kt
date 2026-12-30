@@ -176,9 +176,8 @@ class DeviceConnector @Inject constructor(
                         // This grill was just unreachable. Polling continues and corrects the state.
                         unreachable = !switching && targetUuid != null,
                     )
-                    if (wasMonitoring || (restoreOnLaunch && monitoringEnabled)) {
-                        monitoringController.start()
-                    }
+                    if (restoreOnLaunch) monitoringController.startOnAppOpen(allowFirstStart = true)
+                    else if (wasMonitoring) monitoringController.start()
                 },
             ) {
                 if (switching || targetUuid == null) monitoringController.stop()
@@ -189,7 +188,11 @@ class DeviceConnector @Inject constructor(
                     keepDisconnectedReading = !switching && targetUuid != null,
                 )
                 val result = attempt()
-                if (result.success && monitoringEnabled) monitoringController.start()
+                if (result.success && restoreOnLaunch) {
+                    monitoringController.startOnAppOpen(allowFirstStart = true)
+                } else if (result.success && monitoringEnabled) {
+                    monitoringController.start()
+                }
                 result
             }
         } catch (e: CancellationException) {

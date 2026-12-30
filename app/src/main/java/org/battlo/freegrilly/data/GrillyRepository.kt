@@ -41,6 +41,7 @@ class GrillyRepository @Inject constructor(
     private val historyBuffers = mutableMapOf<Int, ArrayDeque<Float>>()
     private val progressStarts = mutableMapOf<Int, Float>()
     private val bufferCapacity = 600
+    private val demoSamples = MutableStateFlow<Map<Int, List<TempSample>>>(emptyMap())
 
     // Durable history (Room): one sample per connected probe every PERSIST_INTERVAL_MS, tied
     // to a cook session. Decoupled from the 1-s poll to bound DB growth and write load.
@@ -124,6 +125,15 @@ class GrillyRepository @Inject constructor(
                                 progressStarts.toMap()
                             }
                             _statusFlow.value = if (demo) {
+                                val samples = demoSamples.value.toMutableMap()
+                                status.probes.forEach { probe ->
+                                    val value = probe.temperatureC
+                                    if (probe.connected && value != null && value.isFinite()) {
+                                        samples[probe.id] = samples[probe.id].orEmpty().takeLast(bufferCapacity - 1) +
+                                            TempSample(readingAtMs, value)
+                                    }
+                                }
+                                demoSamples.value = samples
                                 GrillyUiState.Demo(status, readingAtMs, starts)
                             } else {
                                 GrillyUiState.Connected(
@@ -181,6 +191,7 @@ class GrillyRepository @Inject constructor(
                     historyBuffers.clear()
                     progressStarts.clear()
                 }
+                demoSamples.value = emptyMap()
                 lastPersistMs = 0L
                 currentSessionId = null
                 currentFirmwareSessionId = null
@@ -348,10 +359,13 @@ class GrillyRepository @Inject constructor(
 
     /** Live, time-stamped samples for the current session's probe (whole session). */
     fun observeSamples(probeId: Int): Flow<List<TempSample>> =
-        sessionIdFlow.flatMapLatest { sid ->
-            if (sid == null) flowOf(emptyList())
-            else historyDao.observeSamples(sid, probeId, 0L)
-                .map { list -> list.map { TempSample(it.tsMs, it.tempCx10 / 10f) } }
+        isDemo.flatMapLatest { demo ->
+            if (demo) demoSamples.map { it[probeId].orEmpty() }
+            else sessionIdFlow.flatMapLatest { sid ->
+                if (sid == null) flowOf(emptyList())
+                else historyDao.observeSamples(sid, probeId, 0L)
+                    .map { list -> list.map { TempSample(it.tsMs, it.tempCx10 / 10f) } }
+            }
         }
 
     fun observeSessions() = historyDao.observeSessions()

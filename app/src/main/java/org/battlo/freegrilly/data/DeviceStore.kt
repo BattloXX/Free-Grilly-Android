@@ -9,9 +9,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.battlo.freegrilly.service.monitoringOnOpen
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +34,8 @@ class DeviceStore @Inject constructor(
         val KEY_THEME = stringPreferencesKey("app_theme")
         val KEY_LANGUAGE = stringPreferencesKey("app_language")
         val KEY_BACKGROUND_MONITORING = booleanPreferencesKey("background_monitoring")
+        private val KEY_MONITORING_DEVICE = stringPreferencesKey("monitoring_device_uuid")
+        private val KEY_MONITORING_RUNNING = booleanPreferencesKey("monitoring_was_running")
         val KEY_DEMO_MODE = booleanPreferencesKey("is_demo_mode")
     }
 
@@ -66,10 +70,7 @@ class DeviceStore @Inject constructor(
 
     val knownDevices: Flow<List<KnownDevice>> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
-        .map { prefs ->
-            val raw = prefs[KEY_KNOWN_DEVICES] ?: return@map emptyList()
-            runCatching { Json.decodeFromString<List<KnownDevice>>(raw) }.getOrDefault(emptyList())
-        }
+        .map { it.readKnownDevices() }
 
     suspend fun saveAndSelectDevice(device: KnownDevice) {
         dataStore.edit { prefs ->
@@ -93,6 +94,52 @@ class DeviceStore @Inject constructor(
             } ?: emptyList()
             prefs[KEY_KNOWN_DEVICES] = Json.encodeToString(existing.filter { it.uuid != uuid })
         }
+    }
+
+    internal suspend fun monitoringOnAppOpen(runningOrStarting: Boolean, allowFirstStart: Boolean) =
+        dataStore.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.first().let { prefs ->
+            val selected = prefs[KEY_SELECTED_UUID]?.takeIf { uuid -> prefs.readKnownDevices().any { it.uuid == uuid } }
+            monitoringOnOpen(
+                enabled = prefs[KEY_BACKGROUND_MONITORING] ?: true,
+                selectedDevice = selected,
+                demo = prefs[KEY_DEMO_MODE] == true || selected == "demo",
+                recordedDevice = prefs[KEY_MONITORING_DEVICE],
+                wasRunning = prefs[KEY_MONITORING_RUNNING] == true,
+                runningOrStarting = runningOrStarting,
+                allowFirstStart = allowFirstStart,
+            )
+        }
+
+    internal suspend fun markMonitoringRunning(): Boolean {
+        var recorded = false
+        dataStore.edit { prefs ->
+            val uuid = prefs[KEY_SELECTED_UUID]
+            if (!uuid.isNullOrBlank() && uuid != "demo" && prefs[KEY_DEMO_MODE] != true &&
+                prefs[KEY_BACKGROUND_MONITORING] != false && prefs.readKnownDevices().any { it.uuid == uuid }
+            ) {
+                prefs[KEY_MONITORING_DEVICE] = uuid
+                prefs[KEY_MONITORING_RUNNING] = true
+                recorded = true
+            }
+        }
+        return recorded
+    }
+
+    internal suspend fun markMonitoringEnded() {
+        dataStore.edit { prefs ->
+            val uuid = prefs[KEY_SELECTED_UUID]
+            if (!uuid.isNullOrBlank() && uuid != "demo") {
+                prefs[KEY_MONITORING_DEVICE] = uuid
+                prefs[KEY_MONITORING_RUNNING] = false
+            }
+        }
+    }
+
+    private fun Preferences.readKnownDevices(): List<KnownDevice> {
+        val raw = this[KEY_KNOWN_DEVICES] ?: return emptyList()
+        return runCatching { Json.decodeFromString<List<KnownDevice>>(raw) }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(emptyList())
     }
 
     suspend fun setTemperatureUnit(unit: String) = dataStore.edit { it[KEY_UNIT] = unit }
