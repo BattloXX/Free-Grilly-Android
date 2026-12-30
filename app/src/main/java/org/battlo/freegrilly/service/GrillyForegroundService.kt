@@ -80,6 +80,7 @@ class GrillyForegroundService : Service() {
             val connectionAlert = MonitorConnectionAlert()
             var text = getString(R.string.foreground_notification_text)
             var lastText = text
+            var lastLocales = resources.configuration.locales
             var lastNotificationAt = SystemClock.elapsedRealtime()
             launch {
                 repository.statusFlow.collect { state ->
@@ -129,10 +130,12 @@ class GrillyForegroundService : Service() {
                 if (connectionAlert.tick(now) == MonitorConnectionAlert.Change.SHOW) {
                     alarmController.showConnectionLost()
                 }
-                if (text != lastText && now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {
+                val locales = resources.configuration.locales
+                if ((text != lastText || locales != lastLocales) && now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {
                     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     manager.notify(AlarmController.FOREGROUND_NOTIFICATION_ID, alarmController.buildForegroundNotification(text))
                     lastText = text
+                    lastLocales = locales
                     lastNotificationAt = now
                 }
                 delay(1_000)
