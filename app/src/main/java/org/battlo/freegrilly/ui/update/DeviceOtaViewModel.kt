@@ -4,10 +4,12 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.battlo.freegrilly.R
+import org.battlo.freegrilly.data.update.UpdateCheckResult
 import org.battlo.freegrilly.data.Capabilities
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.device.GrillyDeviceApiHolder
@@ -60,7 +64,7 @@ class DeviceOtaViewModel @Inject constructor(
         }
         data class Uploading(val progress: Int, val info: DeviceFirmwareInfo) : OtaState
         data class Done(val info: DeviceFirmwareInfo) : OtaState
-        data class Error(val message: String) : OtaState
+        data class Error(@StringRes val messageRes: Int, val retryCheck: Boolean = false) : OtaState
     }
 
     private val _state = MutableStateFlow<OtaState>(OtaState.Idle)
@@ -71,13 +75,13 @@ class DeviceOtaViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun checkForFirmwareUpdate() {
-        if (!repository.activeCapabilities.hasFlag(Capabilities.OTA)) return
+        if (_state.value is OtaState.Checking || !repository.activeCapabilities.hasFlag(Capabilities.OTA)) return
         _state.value = OtaState.Checking
         viewModelScope.launch {
-            val info = runCatching { firmwareChecker.checkForFirmwareUpdate() }.getOrNull()
-            _state.value = when {
-                info != null -> OtaState.Available(info)
-                else -> OtaState.UpToDate
+            _state.value = when (val result = firmwareChecker.checkForFirmwareUpdate()) {
+                is UpdateCheckResult.Available -> OtaState.Available(result.info)
+                UpdateCheckResult.UpToDate -> OtaState.UpToDate
+                is UpdateCheckResult.Failed -> OtaState.Error(result.reason.messageRes, retryCheck = true)
             }
         }
     }
@@ -93,13 +97,14 @@ class DeviceOtaViewModel @Inject constructor(
 
             val request = DownloadManager.Request(Uri.parse(info.downloadUrl))
                 .setTitle("Firmware ${info.version}")
-                .setDescription("Free-Grilly Firmware-Update")
+                .setDescription(context.getString(R.string.firmware_download_description))
                 .setDestinationUri(Uri.fromFile(destFile))
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
 
             destFile to dm.enqueue(request)
         }.getOrElse {
-            _state.value = OtaState.Error("Firmware-Download konnte nicht gestartet werden.")
+            if (it is CancellationException) throw it
+            _state.value = OtaState.Error(R.string.firmware_download_start_failed)
             return
         }
         _state.value = OtaState.Downloading(0, info)
@@ -129,12 +134,13 @@ class DeviceOtaViewModel @Inject constructor(
                     }
                 }
             }.getOrElse {
-                _state.value = OtaState.Error("Firmware-Download konnte nicht abgefragt werden.")
+                if (it is CancellationException) throw it
+                _state.value = OtaState.Error(R.string.firmware_download_query_failed)
                 return
             }
             if (snapshot == null) {
                 if (++emptyQueries >= 10) {
-                    _state.value = OtaState.Error("Firmware-Download nicht gefunden.")
+                    _state.value = OtaState.Error(R.string.firmware_download_not_found)
                     return
                 }
                 delay(500)
@@ -153,7 +159,7 @@ class DeviceOtaViewModel @Inject constructor(
                     return
                 }
                 DownloadManager.STATUS_FAILED -> {
-                    _state.value = OtaState.Error("Firmware-Download fehlgeschlagen.")
+                    _state.value = OtaState.Error(R.string.firmware_download_failed)
                     return
                 }
             }
@@ -186,7 +192,10 @@ class DeviceOtaViewModel @Inject constructor(
     fun submitPassword(file: File, info: DeviceFirmwareInfo, password: String, remember: Boolean) {
         viewModelScope.launch {
             val uuid = selectedDeviceUuid()
-            if (remember && uuid != null) runCatching { otaPasswordStore.save(uuid, password) }
+            if (remember && uuid != null) {
+                runCatching { otaPasswordStore.save(uuid, password) }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
             uploadFirmware(file, info, password, usedStoredPassword = false)
         }
     }
@@ -207,6 +216,7 @@ class DeviceOtaViewModel @Inject constructor(
                 _state.value = OtaState.Done(info)
                 file.delete()
             }.onFailure { e ->
+                if (e is CancellationException) throw e
                 val code = (e as? retrofit2.HttpException)?.code()
                 if (deviceApiHolder.api is GrillyPlusApiAdapter && code == 401) {
                     // A password saved before a failed manual attempt is stale too.
@@ -215,7 +225,7 @@ class DeviceOtaViewModel @Inject constructor(
                     }
                     _state.value = OtaState.NeedsPassword(file, info, wrong = true)
                 } else {
-                    _state.value = OtaState.Error("Upload fehlgeschlagen.")
+                    _state.value = OtaState.Error(R.string.firmware_upload_failed)
                 }
             }.also {
                 // Do not retain a secret in a ViewModel field after this request completes.

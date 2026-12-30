@@ -202,13 +202,15 @@ fun DeviceOtaSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            s.message,
+                            stringResource(s.messageRes),
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { viewModel.dismissError() }) {
-                            Text(stringResource(R.string.ok))
+                        TextButton(onClick = {
+                            if (s.retryCheck) viewModel.checkForFirmwareUpdate() else viewModel.dismissError()
+                        }) {
+                            Text(stringResource(if (s.retryCheck) R.string.retry else R.string.ok))
                         }
                     }
                 }

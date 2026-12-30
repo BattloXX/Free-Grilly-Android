@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.food.DonenessLevel
 import org.battlo.freegrilly.data.food.FoodItem
+import org.battlo.freegrilly.domain.TempUtils
 import org.battlo.freegrilly.ui.components.CompactHeader
 
 @Composable
@@ -28,6 +29,8 @@ fun MeatLibraryScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val foods by viewModel.filteredFoods.collectAsStateWithLifecycle()
+    val unit by viewModel.unit.collectAsStateWithLifecycle()
+    val assigning by viewModel.assigning.collectAsStateWithLifecycle()
     var expandedFoodId by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
@@ -70,13 +73,14 @@ fun MeatLibraryScreen(
             items(foods, key = { it.id }) { food ->
                 FoodItemCard(
                     food = food,
+                    unit = unit,
                     targetProbeId = targetProbeId,
                     isExpanded = expandedFoodId == food.id,
+                    assigning = assigning,
                     onToggle = { expandedFoodId = if (expandedFoodId == food.id) null else food.id },
                     onAssign = { doneness ->
                         if (targetProbeId != null) {
-                            viewModel.assignToProbe(targetProbeId, food, doneness.targetC)
-                            onBack()
+                            viewModel.assignToProbe(targetProbeId, food, doneness.targetC, onBack)
                         }
                     },
                 )
@@ -88,8 +92,10 @@ fun MeatLibraryScreen(
 @Composable
 private fun FoodItemCard(
     food: FoodItem,
+    unit: String,
     targetProbeId: Int?,
     isExpanded: Boolean,
+    assigning: Boolean,
     onToggle: () -> Unit,
     onAssign: (DonenessLevel) -> Unit,
 ) {
@@ -109,6 +115,11 @@ private fun FoodItemCard(
             if (isExpanded && food.doneness.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 food.doneness.forEach { doneness ->
+                    val target = TempUtils.formatInput(doneness.targetC.toFloat(), unit)
+                    val symbol = TempUtils.unitSymbol(unit)
+                    val temperatures = doneness.minC?.let { minimum ->
+                        stringResource(R.string.meat_library_temperature_with_minimum, target, symbol, TempUtils.formatInput(minimum.toFloat(), unit))
+                    } ?: stringResource(R.string.meat_library_temperature, target, symbol)
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -116,13 +127,13 @@ private fun FoodItemCard(
                         Column {
                             Text(doneness.levelDe, style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "${doneness.targetC}°C${doneness.minC?.let { " (ab ${it}°C)" } ?: ""}",
+                                temperatures,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (targetProbeId != null) {
-                            TextButton(onClick = { onAssign(doneness) }) {
+                            TextButton(onClick = { onAssign(doneness) }, enabled = !assigning) {
                                 Text(stringResource(R.string.assign))
                             }
                         }

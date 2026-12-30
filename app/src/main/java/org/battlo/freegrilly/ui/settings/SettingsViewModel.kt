@@ -5,10 +5,14 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.Capabilities
+import org.battlo.freegrilly.data.DeviceConnector
+import org.battlo.freegrilly.ui.UserMessages
 import org.battlo.freegrilly.data.DeviceStore
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.hasFlag
+import org.battlo.freegrilly.domain.AlarmController
 import org.battlo.freegrilly.service.MonitoringController
 import org.battlo.freegrilly.util.LocaleHelper
 import javax.inject.Inject
@@ -18,6 +22,9 @@ class SettingsViewModel @Inject constructor(
     private val deviceStore: DeviceStore,
     private val monitoringController: MonitoringController,
     private val repository: GrillyRepository,
+    private val deviceConnector: DeviceConnector,
+    private val alarmController: AlarmController,
+    private val userMessages: UserMessages,
 ) : ViewModel() {
 
     val unit: StateFlow<String> = deviceStore.temperatureUnit
@@ -28,14 +35,18 @@ class SettingsViewModel @Inject constructor(
 
     fun setBackgroundMonitoring(enabled: Boolean) = viewModelScope.launch {
         deviceStore.setBackgroundMonitoring(enabled)
-        if (!enabled) monitoringController.stop()
+        if (!enabled) {
+            monitoringController.stop()
+            alarmController.acknowledge(null)
+        } else if (!repository.isDemo.value) {
+            monitoringController.start()
+        }
     }
 
     val language: StateFlow<String> = deviceStore.appLanguage
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
 
-    val isDemoMode: StateFlow<Boolean> = deviceStore.isDemoMode
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val isDemoMode = repository.isDemo
 
     // §8 — capabilities exposure for gating extension-point UI
     val capabilities: StateFlow<Set<String>> = repository.capabilitiesFlow
@@ -49,27 +60,38 @@ class SettingsViewModel @Inject constructor(
     // §8 — Power-saving state (null = loading/unknown, requires supportsPowerSaving == true)
     private val _powerSaving = MutableStateFlow<Boolean?>(null)
     val powerSaving: StateFlow<Boolean?> = _powerSaving.asStateFlow()
+    private val _savingPower = MutableStateFlow(false)
+    val savingPower = _savingPower.asStateFlow()
 
     fun loadPowerSavingState() {
         viewModelScope.launch {
             // Default to false (toggle becomes enabled) even if the read fails or the device
             // omits the field, so the user can always operate the switch.
-            val settings = runCatching { repository.getDeviceSettings() }.getOrNull()
+            val settings = repository.getDeviceSettings()
             _powerSaving.value = settings?.powerSaving ?: false
         }
     }
 
     fun setPowerSaving(enabled: Boolean) {
+        val previous = _powerSaving.value ?: return
+        if (_savingPower.value) return
+        _savingPower.value = true
+        _powerSaving.value = enabled
         viewModelScope.launch {
-            _powerSaving.value = enabled
-            repository.updateSettings(powerSaving = enabled)
+            var saved = false
+            try {
+                saved = repository.updateSettings(powerSaving = enabled).isSuccess
+                if (!saved) userMessages.show(R.string.error_power_saving)
+            } finally {
+                if (!saved) _powerSaving.value = previous
+                _savingPower.value = false
+            }
         }
     }
 
-    fun setUnit(unit: String) {
-        viewModelScope.launch {
-            deviceStore.setTemperatureUnit(unit)
-            repository.updateSettings(unit = unit)
+    fun setUnit(unit: String) = viewModelScope.launch {
+        repository.changeTemperatureUnit(unit).onFailure {
+            userMessages.show(R.string.settings_unit_change_failed)
         }
     }
 
@@ -83,5 +105,8 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { deviceStore.setAppLanguage(lang) }
     }
 
-    fun exitDemoMode() = viewModelScope.launch { deviceStore.setDemoMode(false) }
+    fun exitDemoMode(onSuccess: () -> Unit) = viewModelScope.launch {
+        deviceConnector.exitDemo()
+        onSuccess()
+    }
 }

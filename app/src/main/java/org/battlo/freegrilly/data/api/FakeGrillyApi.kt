@@ -87,7 +87,7 @@ class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService
         )
     }
 
-    override suspend fun updateProbes(probes: List<ProbeConfig>) = SuccessResponse(success = true)
+    override suspend fun updateProbes(probes: List<ProbeConfig>) = Unit
 
     override suspend fun getSettings() = DeviceSettings(
         grillName = "Demo Griller",
@@ -97,7 +97,7 @@ class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService
         powerSaving = true,
     )
 
-    override suspend fun updateSettings(settings: DeviceSettings) = SuccessResponse(success = true)
+    override suspend fun updateSettings(settings: DeviceSettings) = Unit
 
     override suspend fun getHistory(): HistoryResponse {
         val historyPoints = (1..30).map { it * 10 }
@@ -120,11 +120,11 @@ class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService
 
     override suspend fun getGrillyPlusHistory(probeId: Int) = GrillyPlusHistoryResponse()
 
-    override suspend fun clearGrillyPlusHistory(body: Map<String, Int>) = SuccessResponse(success = true)
+    override suspend fun clearGrillyPlusHistory(body: Map<String, Int>) = Unit
 
-    override suspend fun muteAlarm(body: Map<String, String>) = SuccessResponse(success = true)
+    override suspend fun muteAlarm(body: Map<String, String>) = Unit
 
-    override suspend fun muteProbeAlarm(probeId: Int) = SuccessResponse(success = true)
+    override suspend fun muteProbeAlarm(probeId: Int) = Unit
 
     override suspend fun getInfo() = DeviceInfo(
         uuid = "demo-1234-5678-abcd",
@@ -141,11 +141,9 @@ class FakeGrillyApi(private val rangeProbeName: () -> String) : GrillyApiService
     )
 
     // §8 — OTA stub (demo: always returns success, no real upload)
-    override suspend fun uploadFirmware(firmware: MultipartBody.Part) =
-        SuccessResponse(success = true, message = "Demo OTA: no-op")
+    override suspend fun uploadFirmware(firmware: MultipartBody.Part) = Unit
 
-    override suspend fun patchGrillyPlusProbes(probes: List<GrillyPlusProbePatch>) = SuccessResponse(success = true)
+    override suspend fun patchGrillyPlusProbes(probes: List<GrillyPlusProbePatch>) = Unit
 
-    override suspend fun uploadGrillyPlusFirmware(updateHeader: String, authorization: String?, firmware: MultipartBody.Part) =
-        SuccessResponse(success = true, message = "Demo OTA: no-op")
+    override suspend fun uploadGrillyPlusFirmware(updateHeader: String, authorization: String?, firmware: MultipartBody.Part) = Unit
 }

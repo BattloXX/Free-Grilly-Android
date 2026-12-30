@@ -17,12 +17,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.domain.AlarmMode
 import org.battlo.freegrilly.domain.EtaFormatter
 import org.battlo.freegrilly.domain.ProbeAlarm
 import org.battlo.freegrilly.domain.TempUtils
+import org.battlo.freegrilly.ui.components.AlarmBanner
 import org.battlo.freegrilly.ui.components.CompactHeader
 import org.battlo.freegrilly.ui.components.ProbeRangeState
 import org.battlo.freegrilly.ui.components.TimeSeriesChart
@@ -37,6 +39,7 @@ fun ProbeDetailScreen(
     viewModel: ProbeDetailViewModel = hiltViewModel(),
 ) {
     val probe by viewModel.probe.collectAsStateWithLifecycle()
+    val alarm by viewModel.unacknowledgedAlarm.collectAsStateWithLifecycle()
     val samples by viewModel.samples.collectAsStateWithLifecycle()
     val window by viewModel.window.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
@@ -45,17 +48,13 @@ fun ProbeDetailScreen(
     val colors = LocalGrillyColors.current
     var alarmDraftProbe by remember { mutableStateOf<Probe?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    val saveScope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
         CompactHeader(
             title = probe?.name ?: "Sonde $probeId",
             onBack = onBack,
             actions = {
-                if (probe?.alarm == true) {
-                    IconButton(onClick = { viewModel.muteAlarm() }) {
-                        Icon(Icons.Default.NotificationsOff, contentDescription = null)
-                    }
-                }
                 IconButton(onClick = { showRenameDialog = true }) {
                     Icon(
                         Icons.Default.DriveFileRenameOutline,
@@ -71,6 +70,7 @@ fun ProbeDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            alarm?.let { AlarmBanner(it, unit = unit, onMute = { viewModel.muteAlarm() }) }
             probe?.let { p ->
                 val mode = ProbeAlarm.mode(p)
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -164,40 +164,78 @@ fun ProbeDetailScreen(
     }
 
     alarmDraftProbe?.let { draft ->
+        var saving by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
         ProbeAlarmDialog(
             probe = draft,
-            onDismiss = { alarmDraftProbe = null },
+            unit = unit,
+            saving = saving,
+            failed = failed,
+            onDismiss = { if (!saving) alarmDraftProbe = null },
             onSave = { targetC, minimumC ->
-                viewModel.setAlarm(targetC, minimumC)
-                alarmDraftProbe = null
+                if (!saving) {
+                    saving = true
+                    failed = false
+                    saveScope.launch {
+                        try {
+                            if (viewModel.setAlarm(targetC, minimumC)) alarmDraftProbe = null
+                            else failed = true
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
             },
         )
     }
 
     if (showRenameDialog) {
         var nameInput by remember { mutableStateOf(probe?.name ?: "") }
+        var saving by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
+            onDismissRequest = { if (!saving) showRenameDialog = false },
             title = { Text(stringResource(R.string.rename_probe)) },
             text = {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    label = { Text(stringResource(R.string.probe_name)) },
-                    singleLine = true,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it; failed = false },
+                        label = { Text(stringResource(R.string.probe_name)) },
+                        singleLine = true,
+                        enabled = !saving,
+                    )
+                    if (failed) {
+                        Text(stringResource(R.string.error_save_name), color = MaterialTheme.colorScheme.error)
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.setName(nameInput)
-                        showRenameDialog = false
+                        if (!saving) {
+                            saving = true
+                            failed = false
+                            saveScope.launch {
+                                try {
+                                    if (viewModel.setName(nameInput)) showRenameDialog = false
+                                    else failed = true
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        }
                     },
-                    enabled = nameInput.isNotBlank(),
-                ) { Text(stringResource(R.string.save)) }
+                    enabled = nameInput.isNotBlank() && !saving,
+                ) {
+                    if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text(stringResource(R.string.save))
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { showRenameDialog = false }, enabled = !saving) {
+                    Text(stringResource(R.string.cancel))
+                }
             },
         )
     }
@@ -207,20 +245,25 @@ fun ProbeDetailScreen(
 @Composable
 private fun ProbeAlarmDialog(
     probe: Probe,
+    unit: String,
+    saving: Boolean,
+    failed: Boolean,
     onDismiss: () -> Unit,
     onSave: (targetC: Float, minimumC: Float) -> Unit,
 ) {
     val initialMode = ProbeAlarm.mode(probe)
     var mode by remember { mutableStateOf(if (initialMode == AlarmMode.OFF) AlarmMode.TARGET else initialMode) }
-    var targetInput by remember {
-        mutableStateOf(if (initialMode == AlarmMode.OFF) "" else probe.resolvedTargetTemperature.alarmInput())
+    var targetInput by remember(unit) {
+        mutableStateOf(if (initialMode == AlarmMode.OFF) "" else TempUtils.formatInput(probe.resolvedTargetTemperature, unit))
     }
-    var minimumInput by remember {
-        mutableStateOf(if (initialMode == AlarmMode.RANGE) probe.resolvedMinimumTemperature.alarmInput() else "")
+    var minimumInput by remember(unit) {
+        mutableStateOf(if (initialMode == AlarmMode.RANGE) TempUtils.formatInput(probe.resolvedMinimumTemperature, unit) else "")
     }
-    val targetC = targetInput.replace(',', '.').toFloatOrNull()
-    val minimumC = minimumInput.replace(',', '.').toFloatOrNull()
+    val targetC = ProbeAlarm.parseInput(targetInput, unit)
+    val minimumC = ProbeAlarm.parseInput(minimumInput, unit)
     val valid = ProbeAlarm.isValid(mode, targetC, minimumC)
+    val symbol = TempUtils.unitSymbol(unit)
+    val bounds = ProbeAlarm.inputBounds(unit)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -239,10 +282,10 @@ private fun ProbeAlarmDialog(
                         }
                         FilterChip(
                             selected = mode == option,
+                            enabled = !saving,
                             onClick = {
                                 if (option == AlarmMode.RANGE && minimumInput.isBlank()) {
-                                    val suggestionTarget = targetC?.takeIf { it.isFinite() } ?: 0f
-                                    minimumInput = ProbeAlarm.suggestedMinimum(suggestionTarget).alarmInput()
+                                    minimumInput = ProbeAlarm.suggestedMinimumInput(targetC, unit)
                                 }
                                 mode = option
                             },
@@ -252,9 +295,10 @@ private fun ProbeAlarmDialog(
                 }
                 if (mode == AlarmMode.RANGE) {
                     OutlinedTextField(
+                        enabled = !saving,
                         value = minimumInput,
                         onValueChange = { minimumInput = it },
-                        label = { Text(stringResource(R.string.minimum_temperature_label)) },
+                        label = { Text(stringResource(R.string.minimum_temperature_label, symbol)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
@@ -263,9 +307,10 @@ private fun ProbeAlarmDialog(
                     val label = if (mode == AlarmMode.RANGE) R.string.maximum_temperature_label
                         else R.string.target_temperature_label
                     OutlinedTextField(
+                        enabled = !saving,
                         value = targetInput,
                         onValueChange = { targetInput = it },
-                        label = { Text(stringResource(label)) },
+                        label = { Text(stringResource(label, symbol)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
@@ -273,11 +318,14 @@ private fun ProbeAlarmDialog(
                         val error = if (mode == AlarmMode.RANGE) R.string.alarm_range_invalid
                             else R.string.alarm_target_invalid
                         Text(
-                            stringResource(error),
+                            stringResource(error, bounds.first, bounds.last, symbol),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                }
+                if (failed) {
+                    Text(stringResource(R.string.error_save_alarm), color = MaterialTheme.colorScheme.error)
                 }
             }
         },
@@ -290,16 +338,17 @@ private fun ProbeAlarmDialog(
                         AlarmMode.RANGE -> onSave(requireNotNull(targetC), requireNotNull(minimumC))
                     }
                 },
-                enabled = valid,
-            ) { Text(stringResource(R.string.save)) }
+                enabled = valid && !saving,
+            ) {
+                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text(stringResource(R.string.save))
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
-
-private fun Float.alarmInput(): String = toString().removeSuffix(".0")
 
 @Composable
 private fun CalibrationCard(

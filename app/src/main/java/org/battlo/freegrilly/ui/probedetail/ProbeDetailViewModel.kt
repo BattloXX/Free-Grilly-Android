@@ -6,13 +6,16 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.DeviceStore
+import org.battlo.freegrilly.ui.UserMessages
 import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.GrillyUiState
 import org.battlo.freegrilly.data.device.model.Probe
 import org.battlo.freegrilly.data.device.model.ProbePatch
 import org.battlo.freegrilly.data.history.Downsample
 import org.battlo.freegrilly.data.history.TempSample
+import org.battlo.freegrilly.domain.AlarmController
 import javax.inject.Inject
 
 /** Selectable graph time window. `durationMs == null` = whole cook (auto-fit). */
@@ -28,12 +31,25 @@ class ProbeDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: GrillyRepository,
     private val deviceStore: DeviceStore,
+    alarmController: AlarmController,
+    private val userMessages: UserMessages,
 ) : ViewModel() {
 
     private val probeId: Int = savedStateHandle["probeId"] ?: 1
 
+    val unacknowledgedAlarm = alarmController.unacknowledged
+        .map { it[probeId] }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val liveProbe = repository.statusFlow
-        .map { state -> (state as? GrillyUiState.Connected)?.status?.probes?.find { it.resolvedId == probeId } }
+        .map { state ->
+            val status = when (state) {
+                is GrillyUiState.Connected -> state.status
+                is GrillyUiState.Demo -> state.status
+                else -> null
+            }
+            status?.probes?.find { it.resolvedId == probeId }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val configuredProbe = MutableStateFlow<Probe?>(null)
@@ -72,23 +88,21 @@ class ProbeDetailViewModel @Inject constructor(
         .map { it.calibration }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    fun muteAlarm() = viewModelScope.launch { repository.muteAlarm() }
-    fun clearHistory() = viewModelScope.launch { repository.clearHistory(probeId) }
-
-    /** Sets both alarm limits in Celsius and preserves the rest of the probe configuration. */
-    fun setAlarm(targetC: Float, minimumC: Float) {
-        viewModelScope.launch {
-            repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minimumC))
-        }
+    fun muteAlarm() = viewModelScope.launch {
+        repository.muteAlarm(probeId).onFailure { userMessages.show(R.string.error_mute_alarm) }
     }
+
+    fun clearHistory() = viewModelScope.launch {
+        repository.clearHistory(probeId).onFailure { userMessages.show(R.string.error_clear_history) }
+    }
+
+    /** Takes both alarm limits in Celsius. The adapter converts them to the device unit. */
+    suspend fun setAlarm(targetC: Float, minimumC: Float): Boolean =
+        repository.patchProbe(ProbePatch(probeId, targetTemperatureC = targetC, minimumTemperatureC = minimumC)).isSuccess
 
     /** Rename the probe; everything else (type, target, calibration) is preserved. */
-    fun setName(name: String) {
-        val trimmed = name.trim()
-        viewModelScope.launch {
-            repository.patchProbe(ProbePatch(probeId, name = trimmed))
-        }
-    }
+    suspend fun setName(name: String): Boolean =
+        repository.patchProbe(ProbePatch(probeId, name = name.trim())).isSuccess
 
     /** The firmware accepts this value in Celsius even if the app displays Fahrenheit. */
     fun setCalibrationOffset(offsetC: Float) {
@@ -96,7 +110,7 @@ class ProbeDetailViewModel @Inject constructor(
             repository.patchProbe(ProbePatch(probeId, calibrationOffsetC = offsetC)).onSuccess {
                 configuredProbe.value = (configuredProbe.value ?: Probe(id = probeId))
                     .copy(calibrationOffsetC = offsetC)
-            }
+            }.onFailure { userMessages.show(R.string.error_save_calibration) }
         }
     }
 }

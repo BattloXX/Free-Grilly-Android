@@ -4,12 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.annotation.StringRes
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.battlo.freegrilly.data.*
-import org.battlo.freegrilly.data.api.BaseUrlInterceptor
 import org.battlo.freegrilly.data.api.GrillyApiService
 import org.battlo.freegrilly.data.device.GrillyDeviceApiHolder
 import org.battlo.freegrilly.data.device.model.DeviceSettings as NeutralDeviceSettings
@@ -48,9 +48,7 @@ sealed interface OnboardingError {
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val api: GrillyApiService,
-    private val deviceStore: DeviceStore,
     private val nsdDiscovery: NsdDiscovery,
-    private val baseUrlInterceptor: BaseUrlInterceptor,
     private val deviceApiHolder: GrillyDeviceApiHolder,
     private val deviceConnector: DeviceConnector,
 ) : ViewModel() {
@@ -68,19 +66,21 @@ class OnboardingViewModel @Inject constructor(
 
     fun onApConnected() {
         viewModelScope.launch {
-            baseUrlInterceptor.currentHost.value = SETUP_AP_HOST
             runCatching {
                 // Both real firmwares expose /api/info from their open setup AP. Select the
                 // adapter once before scanning/provisioning so its settings spelling is used.
-                val info = api.getInfo()
-                deviceApiHolder.selectForFirmware(info.firmware)
-                deviceApiHolder.api.info()
+                deviceConnector.withSetupDevice(SETUP_AP_HOST) {
+                    val info = api.getInfo()
+                    deviceApiHolder.selectForFirmware(info.firmware)
+                    deviceApiHolder.api.info()
+                }
             }.onSuccess { identity ->
                 setupDeviceUuid = identity.uuid
                 detectedFirmware = identity
                 _step.value = OnboardingStep.WifiScan(identity)
                 scanWifi()
             }.onFailure {
+                if (it is CancellationException) throw it
                 _error.value = OnboardingError.RequestFailed(it.message)
                 _step.value = OnboardingStep.ApConnect
             }
@@ -93,10 +93,13 @@ class OnboardingViewModel @Inject constructor(
         var attempts = 0
         while (networks.isEmpty() && attempts < 15) {
             runCatching {
-                networks = deviceApiHolder.api.wifiScan().map {
-                    WifiNetwork(it.ssid, it.rssi ?: 0, it.encryption.orEmpty())
+                networks = deviceConnector.withSetupDevice(SETUP_AP_HOST) {
+                    deviceApiHolder.selectForFirmware(detectedFirmware?.firmwareName)
+                    deviceApiHolder.api.wifiScan().map {
+                        WifiNetwork(it.ssid, it.rssi ?: 0, it.encryption.orEmpty())
+                    }
                 }
-            }
+            }.onFailure { if (it is CancellationException) throw it }
             if (networks.isEmpty()) { delay(1_000); attempts++ }
         }
         _isLoading.value = false
@@ -113,17 +116,21 @@ class OnboardingViewModel @Inject constructor(
             _step.value = OnboardingStep.Provisioning
             _isLoading.value = true
             runCatching {
-                deviceApiHolder.api.updateSettings(
-                    NeutralDeviceSettings(
-                        grillName = grillName,
-                        wifiSsid = ssid,
-                        wifiPassword = password,
-                        temperatureUnit = unit,
+                deviceConnector.withSetupDevice(SETUP_AP_HOST) {
+                    deviceApiHolder.selectForFirmware(detectedFirmware?.firmwareName)
+                    deviceApiHolder.api.updateSettings(
+                        NeutralDeviceSettings(
+                            grillName = grillName,
+                            wifiSsid = ssid,
+                            wifiPassword = password,
+                            temperatureUnit = unit,
+                        )
                     )
-                )
+                }
                 _step.value = OnboardingStep.Discovery
                 discoverDevice()
             }.onFailure { e ->
+                if (e is CancellationException) throw e
                 _error.value = OnboardingError.RequestFailed(e.message)
                 _step.value = OnboardingStep.ApConnect
             }
@@ -141,29 +148,16 @@ class OnboardingViewModel @Inject constructor(
 
         repeat(OnboardingDiscoveryPolicy.ATTEMPTS) { attempt ->
             nsdDiscovery.startDiscovery(includeOriginal = true, targetUuid = expectedUuid)
-            val found = withTimeoutOrNull(OnboardingDiscoveryPolicy.DISCOVERY_WINDOW_MS) {
-                nsdDiscovery.state.filterIsInstance<DiscoveryState.Found>().first()
-            }
-            nsdDiscovery.stopDiscovery()
-            if (found != null) {
-                baseUrlInterceptor.currentHost.value = found.ip
-                // NSD confirms candidates through /api/info; confirm again on the selected host
-                // before saving, because only the AP response UUID may complete this wizard.
-                val info = runCatching { api.getInfo() }.getOrNull()
-                if (info?.resolvedUuid == expectedUuid) {
-                    deviceConnector.persistDeviceFromInfo(
-                        info = info,
-                        ip = found.ip,
-                        fallback = KnownDevice(
-                            uuid = expectedUuid,
-                            name = found.name,
-                            ip = found.ip,
-                            mdnsHostname = "",
-                        ),
-                    )
-                    _step.value = OnboardingStep.Complete
-                    return
+            val found = try {
+                withTimeoutOrNull(OnboardingDiscoveryPolicy.DISCOVERY_WINDOW_MS) {
+                    nsdDiscovery.state.filterIsInstance<DiscoveryState.Found>().first()
                 }
+            } finally {
+                nsdDiscovery.stopDiscovery()
+            }
+            if (found != null && deviceConnector.connectByIp(found.ip, expectedUuid).success) {
+                _step.value = OnboardingStep.Complete
+                return
             }
             if (OnboardingDiscoveryPolicy.shouldRetry(attempt)) delay(OnboardingDiscoveryPolicy.BETWEEN_ATTEMPTS_MS)
         }
@@ -179,10 +173,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun skipToDemo() {
         viewModelScope.launch {
-            deviceStore.setDemoMode(true)
-            deviceStore.setSelectedDevice(
-                KnownDevice(uuid = "demo", name = "Demo Griller", ip = "demo", mdnsHostname = "demo")
-            )
+            deviceConnector.enterDemo()
             _step.value = OnboardingStep.Complete
         }
     }

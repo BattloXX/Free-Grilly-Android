@@ -78,33 +78,53 @@ class GrillyRepository @Inject constructor(
     private val _statusFlow = MutableStateFlow<GrillyUiState>(GrillyUiState.Loading)
     val statusFlow: StateFlow<GrillyUiState> = _statusFlow.asStateFlow()
 
+    private val pollMutex = Mutex()
     private var pollingJob: Job? = null
+    private var pollingPaused = true
+    private var activeDeviceUuid: String? = null
+    private var seedOnNextPoll = false
+    private val _isDemo = MutableStateFlow(false)
+    val isDemo: StateFlow<Boolean> = _isDemo.asStateFlow()
 
+    @Synchronized
     fun startPolling() {
-        if (pollingJob?.isActive == true) return
+        if (pollingPaused || pollingJob?.isActive == true) return
+        val demo = isDemo.value
+        val deviceUuid = activeDeviceUuid
+        val adapter = deviceApiHolder.api
         pollingJob = scope.launch {
             Log.d(TAG, "Starting polling loop")
             var consecutiveFailures = 0
+            val pollContext = currentCoroutineContext()
             while (isActive) {
-                try {
-                    val status = deviceApiHolder.api.status()
-                    consecutiveFailures = 0
-                    appendAndPersist(status)
-                    _statusFlow.value = GrillyUiState.Connected(
-                        status = status,
-                        history = synchronized(historyBuffers) { historyBuffers.mapValues { it.value.toList() } },
-                    )
-                    alarmController.onAlarmStateChanged(status.alarmActive, status.probes, status.temperatureUnit)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // A single miss is expected under multi-device contention — only flip to
-                    // Disconnected after several consecutive failures (see MAX_POLL_FAILURES).
-                    consecutiveFailures++
-                    if (consecutiveFailures >= MAX_POLL_FAILURES &&
-                        _statusFlow.value !is GrillyUiState.Disconnected
-                    ) {
-                        _statusFlow.value = GrillyUiState.Disconnected
+                pollMutex.withLock {
+                    try {
+                        if (seedOnNextPoll && deviceUuid != null) {
+                            seedHistory(deviceUuid)
+                            seedOnNextPoll = false
+                        }
+                        val status = pollDevice(adapter, demo) { reading ->
+                            appendAndPersist(checkNotNull(deviceUuid), reading)
+                        }
+                        consecutiveFailures = 0
+                        synchronized(this@GrillyRepository) {
+                            pollContext.ensureActive()
+                            alarmController.onReading(status.probes, status.temperatureUnit, demo)
+                            _statusFlow.value = if (demo) GrillyUiState.Demo(status) else GrillyUiState.Connected(
+                                status = status,
+                                history = synchronized(historyBuffers) { historyBuffers.mapValues { it.value.toList() } },
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        consecutiveFailures++
+                        synchronized(this@GrillyRepository) {
+                            pollContext.ensureActive()
+                            if (!demo && consecutiveFailures >= MAX_POLL_FAILURES) {
+                                _statusFlow.value = GrillyUiState.Disconnected
+                            }
+                        }
                     }
                 }
                 delay(if (monitoringController.appVisible) 1_000 else 5_000)
@@ -112,24 +132,64 @@ class GrillyRepository @Inject constructor(
         }
     }
 
-    fun stopPolling() {
+    @Synchronized
+    fun stopPolling() = cancelPolling()
+
+    private fun cancelPolling() {
         pollingJob?.cancel()
         pollingJob = null
-        // Clear the in-memory session pointer so the next start re-evaluates resume-vs-new
-        // (after a process restart this is null anyway). Session rows are kept.
-        currentSessionId = null
-        currentFirmwareSessionId = null
-        _sessionIdFlow.value = null
     }
 
+    suspend fun pauseForConnectionChange(clearAlarms: Boolean, resetHistory: Boolean) {
+        synchronized(this) {
+            pollingPaused = true
+            cancelPolling()
+            _statusFlow.value = GrillyUiState.Loading
+        }
+        // Wait for any in-flight database write before the selected device or host can change.
+        pollMutex.withLock {
+            if (clearAlarms) {
+                alarmController.clearAll()
+                alarmController.clearMonitoringNotices()
+            }
+            if (resetHistory) {
+                synchronized(historyBuffers) { historyBuffers.clear() }
+                lastPersistMs = 0L
+                currentSessionId = null
+                currentFirmwareSessionId = null
+                _sessionIdFlow.value = null
+            }
+        }
+    }
+
+    @Synchronized
+    fun resumeConnection(
+        demo: Boolean,
+        deviceUuid: String? = null,
+        seedHistory: Boolean = false,
+        unreachable: Boolean = false,
+    ) {
+        val poll = demo || deviceUuid != null
+        activeDeviceUuid = deviceUuid
+        _isDemo.value = demo
+        _statusFlow.value = if (demo) GrillyUiState.Demo()
+            else if (poll && !unreachable) GrillyUiState.Loading else GrillyUiState.Disconnected
+        seedOnNextPoll = seedHistory && !demo
+        pollingPaused = !poll
+        if (poll) startPolling()
+    }
+
+    @Synchronized
     fun setDemoMode() {
         deviceApiHolder.selectDemo()
-        _statusFlow.value = GrillyUiState.Demo
+        setCapabilities(emptyList())
+        resumeConnection(demo = true)
     }
 
-    /** Show the "connecting" spinner while a manual reconnect is in flight. */
-    fun setReconnecting() {
-        _statusFlow.value = GrillyUiState.Loading
+    @Synchronized
+    fun onBackgroundMonitoringStopped() {
+        // Unconfirmed alarms survive a pause in background polling.
+        if (!isDemo.value && !monitoringController.appVisible) cancelPolling()
     }
 
     /**
@@ -137,13 +197,12 @@ class GrillyRepository @Inject constructor(
      * (so a cook continues across app restarts / device reboots), otherwise creating a new one.
      * Returns (sessionId, isNew).
      */
-    private suspend fun ensureSession(firmwareSessionId: String? = null): Pair<Long, Boolean> = sessionMutex.withLock {
+    private suspend fun ensureSession(deviceId: String, firmwareSessionId: String?): Pair<Long, Boolean> = sessionMutex.withLock {
         val sessionId = currentSessionId
         val previousFirmwareSessionId = currentFirmwareSessionId
         if (sessionId != null && previousFirmwareSessionId == firmwareSessionId) {
             return@withLock sessionId to false
         }
-        val deviceId = runCatching { deviceStore.selectedDeviceUuid.first() }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: "default"
         val now = System.currentTimeMillis()
         val latest = runCatching { historyDao.latestSession(deviceId) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         val resume = latest != null &&
@@ -174,12 +233,12 @@ class GrillyRepository @Inject constructor(
         id to (decision.action == SessionAction.CREATE_NEW)
     }
 
-    suspend fun seedHistory() {
+    private suspend fun seedHistory(deviceUuid: String) {
         try {
             // Obtain an optional firmware cook id before assigning imported samples. Current
             // firmware does not expose it, so this safely falls back to the legacy policy.
             val status = runCatching { deviceApiHolder.api.status() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-            val (sessionId, isNew) = ensureSession(status?.cookSessionId)
+            val (sessionId, isNew) = ensureSession(deviceUuid, status?.cookSessionId)
 
             if (!activeCapabilities.supports(Capabilities.HISTORY)) return
             val series = runCatching { deviceApiHolder.api.history() }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return
@@ -213,11 +272,11 @@ class GrillyRepository @Inject constructor(
         }
     }
 
-    private suspend fun appendAndPersist(status: GrillState) {
+    private suspend fun appendAndPersist(deviceUuid: String, status: GrillState) {
         val now = System.currentTimeMillis()
         // Evaluate on every live poll so a future firmware cook-id transition cannot append
         // samples to the previous cook while waiting for the persistence interval.
-        ensureSession(status.cookSessionId)
+        ensureSession(deviceUuid, status.cookSessionId)
 
         // RAM (every update) for the live cards.
         synchronized(historyBuffers) {
@@ -231,7 +290,7 @@ class GrillyRepository @Inject constructor(
         // Room (throttled) for the durable detail / whole-cook view.
         if (now - lastPersistMs >= PERSIST_INTERVAL_MS) {
             lastPersistMs = now
-            val sid = currentSessionId ?: ensureSession(status.cookSessionId).first
+            val sid = currentSessionId ?: ensureSession(deviceUuid, status.cookSessionId).first
             if (sid >= 0) {
                 val samples = status.probes.filter { it.connected }.map {
                     TempSampleEntity(
@@ -241,7 +300,7 @@ class GrillyRepository @Inject constructor(
                         tempCx10 = (it.resolvedTemperature * 10f).roundToInt(),
                     )
                 }
-                if (samples.isNotEmpty()) runCatching { historyDao.insertSamples(samples) }
+                if (samples.isNotEmpty()) runCatching { historyDao.insertSamples(samples) }.onFailure { if (it is CancellationException) throw it }
             }
         }
     }
@@ -267,38 +326,56 @@ class GrillyRepository @Inject constructor(
             .map { TempSample(it.tsMs, it.tempCx10 / 10f) }
 
     suspend fun muteAlarm(probeId: Int? = null): Result<Unit> = runCatching {
-        if (activeCapabilities.supports(Capabilities.ALARM_MUTE) ||
-            (probeId != null && activeCapabilities.hasFlag(Capabilities.ALARM_PROBE_MUTE))
-        ) {
+        alarmController.acknowledge(probeId)
+        if (!isDemo.value) {
+            check(
+                activeCapabilities.supports(Capabilities.ALARM_MUTE) ||
+                    (probeId != null && activeCapabilities.hasFlag(Capabilities.ALARM_PROBE_MUTE))
+            )
             deviceApiHolder.api.muteAlarm(probeId)
         }
-        alarmController.dismissNotifications(probeId)
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun patchProbe(patch: ProbePatch): Result<Unit> = runCatching { deviceApiHolder.api.updateProbe(patch) }
+        .onFailure { if (it is CancellationException) throw it }
 
     /** Reads the probe configuration endpoint, including calibration offset when supported. */
     suspend fun getProbe(probeId: Int): Probe? =
-        runCatching { deviceApiHolder.api.probes().firstOrNull { it.id == probeId } }.getOrNull()
+        runCatching { deviceApiHolder.api.probes().firstOrNull { it.id == probeId } }
+            .onFailure { if (it is CancellationException) throw it }.getOrNull()
+
+    private val unitChangeMutex = Mutex()
+
+    suspend fun changeTemperatureUnit(unit: String): Result<Unit> = runCatching {
+        unitChangeMutex.withLock {
+            if (isDemo.value) {
+                deviceStore.setTemperatureUnit(unit)
+            } else {
+                deviceApiHolder.api.changeTemperatureUnit(unit)
+                // Persist a completed device change even if the settings screen closes.
+                withContext(NonCancellable) { deviceStore.setTemperatureUnit(unit) }
+            }
+            currentCoroutineContext().ensureActive()
+        }
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun updateSettings(
         grillName: String? = null,
-        unit: String? = null,
         backlightTimeout: Int? = null,
         screenTimeout: Int? = null,
         /** §8 — Power-saving; only sent when non-null (device must have [Capabilities.POWER_SAVING]). */
         powerSaving: Boolean? = null,
     ): Result<Unit> = runCatching {
-        deviceApiHolder.api.updateSettings(DeviceSettings(grillName, temperatureUnit = unit, backlightTimeoutMinutes = backlightTimeout, screenTimeoutMinutes = screenTimeout, powerSaving = powerSaving))
-    }
+        deviceApiHolder.api.updateSettings(DeviceSettings(grillName, backlightTimeoutMinutes = backlightTimeout, screenTimeoutMinutes = screenTimeout, powerSaving = powerSaving))
+    }.onFailure { if (it is CancellationException) throw it }
 
-    suspend fun getDeviceInfo() = runCatching { deviceApiHolder.api.info() }.getOrNull()
+    suspend fun getDeviceInfo() = runCatching { deviceApiHolder.api.info() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
-    suspend fun getDeviceSettings() = runCatching { deviceApiHolder.api.settings() }.getOrNull()
+    suspend fun getDeviceSettings() = runCatching { deviceApiHolder.api.settings() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     suspend fun clearHistory(probeId: Int): Result<Unit> = runCatching {
         check(activeCapabilities.hasFlag(Capabilities.CLEAR_HISTORY))
         deviceApiHolder.api.clearHistory(probeId)
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
 }

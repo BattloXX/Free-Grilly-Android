@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
+import org.battlo.freegrilly.ui.components.AlarmNotificationWarning
 import org.battlo.freegrilly.ui.components.CompactHeader
 import org.battlo.freegrilly.ui.update.DeviceOtaSection
 import org.battlo.freegrilly.ui.update.UpdateSection
@@ -21,6 +22,7 @@ import org.battlo.freegrilly.ui.update.UpdateViewModel
 fun SettingsScreen(
     onBack: () -> Unit,
     onNavigateToOnboarding: () -> Unit,
+    onExitDemo: () -> Unit,
     onNavigateToStatus: () -> Unit = {},
     onNavigateToDeviceSelector: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -33,6 +35,7 @@ fun SettingsScreen(
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
     val supportsPowerSaving by viewModel.supportsPowerSaving.collectAsStateWithLifecycle()
     val powerSaving by viewModel.powerSaving.collectAsStateWithLifecycle()
+    val savingPower by viewModel.savingPower.collectAsStateWithLifecycle()
 
     // Load current power-saving state from device when screen enters composition
     LaunchedEffect(supportsPowerSaving) {
@@ -105,7 +108,7 @@ fun SettingsScreen(
                 Card {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.demo_mode_active))
-                        Button(onClick = { viewModel.exitDemoMode(); onNavigateToOnboarding() }) {
+                        Button(onClick = { viewModel.exitDemoMode(onExitDemo) }) {
                             Text(stringResource(R.string.exit_demo_mode))
                         }
                     }
@@ -128,6 +131,12 @@ fun SettingsScreen(
                         onCheckedChange = { viewModel.setBackgroundMonitoring(it) },
                     )
                 }
+                Text(
+                    stringResource(R.string.settings_phone_alarms_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AlarmNotificationWarning()
                 OutlinedButton(
                     onClick = onNavigateToStatus,
                     modifier = Modifier.fillMaxWidth(),
@@ -172,7 +181,7 @@ fun SettingsScreen(
                     Switch(
                         checked = powerSaving ?: false,
                         onCheckedChange = { viewModel.setPowerSaving(it) },
-                        enabled = powerSaving != null,
+                        enabled = powerSaving != null && !savingPower,
                     )
                 }
             }

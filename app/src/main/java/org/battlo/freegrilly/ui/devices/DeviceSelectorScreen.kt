@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.battlo.freegrilly.R
-import org.battlo.freegrilly.data.DiscoveryState
 import org.battlo.freegrilly.data.KnownDevice
 import org.battlo.freegrilly.ui.theme.LocalGrillyColors
 import org.battlo.freegrilly.util.Permissions
@@ -44,7 +43,8 @@ fun DeviceSelectorScreen(
     val devices by viewModel.knownDevices.collectAsStateWithLifecycle()
     val connectingUuid by viewModel.connectingUuid.collectAsStateWithLifecycle()
     val connectError by viewModel.connectError.collectAsStateWithLifecycle()
-    val discoveryState by viewModel.discoveryState.collectAsStateWithLifecycle()
+    val scanning by viewModel.scanning.collectAsStateWithLifecycle()
+    val selectedUuid by viewModel.selectedUuid.collectAsStateWithLifecycle()
     val discoveredDevices by viewModel.discoveredDevices.collectAsStateWithLifecycle()
     val colors = LocalGrillyColors.current
 
@@ -62,22 +62,15 @@ fun DeviceSelectorScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) viewModel.startNetworkScan() }
 
-    LaunchedEffect(Unit) {
+    val startScan = {
         if (nearbyPermission != null && !Permissions.hasNearbyWifi(context)) {
             permissionLauncher.launch(nearbyPermission)
         } else {
             viewModel.startNetworkScan()
         }
     }
+    LaunchedEffect(Unit) { startScan() }
     DisposableEffect(Unit) { onDispose { viewModel.stopNetworkScan() } }
-
-    LaunchedEffect(discoveryState) {
-        if (discoveryState is DiscoveryState.Found) {
-            val found = discoveryState as DiscoveryState.Found
-            // Auto-add newly discovered device
-            viewModel.connectManualIp(found.ip, onDeviceConnected)
-        }
-    }
 
     if (showManualDialog) {
         ManualIpDialog(
@@ -94,7 +87,10 @@ fun DeviceSelectorScreen(
         AlertDialog(
             onDismissRequest = { viewModel.dismissError() },
             title = { Text(stringResource(R.string.connection_failed)) },
-            text = { Text(error) },
+            text = {
+                val res = error.errorRes ?: R.string.connection_failed
+                Text(error.errorArgument?.let { stringResource(res, it) } ?: stringResource(res))
+            },
             confirmButton = {
                 TextButton(onClick = { viewModel.dismissError() }) { Text(stringResource(R.string.ok)) }
             },
@@ -120,7 +116,7 @@ fun DeviceSelectorScreen(
                     SmallFloatingActionButton(
                         onClick = {
                             showScanFab = false
-                            viewModel.startNetworkScan()
+                            startScan()
                         },
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
@@ -153,7 +149,7 @@ fun DeviceSelectorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 16.dp),
         ) {
-            if (discoveryState is DiscoveryState.Searching) {
+            if (scanning) {
                 item {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -174,22 +170,33 @@ fun DeviceSelectorScreen(
                 }
             }
 
+            if (!scanning) {
+                item {
+                    if (discoveredDevices.isEmpty()) {
+                        Text(stringResource(R.string.device_scan_empty))
+                    }
+                    TextButton(onClick = startScan, enabled = connectingUuid == null) {
+                        Text(stringResource(R.string.device_scan_again))
+                    }
+                }
+            }
+
             // §8 — Live-discovered devices not yet in the saved list
             val newlyFound = discoveredDevices.filter { found -> devices.none { it.uuid == found.uuid && it.uuid.isNotEmpty() } }
             if (newlyFound.isNotEmpty()) {
                 item {
                     Text(
-                        "Im Netzwerk gefunden",
+                        stringResource(R.string.device_found_on_network),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                items(newlyFound, key = { "disc_${it.ip}" }) { found ->
+                items(newlyFound, key = { "disc_${it.uuid.ifBlank { it.ip }}" }) { found ->
                     DiscoveredDeviceCard(
                         device = found,
-                        isConnecting = connectingUuid == "manual",
-                        onAdd = { viewModel.connectManualIp(found.ip, onDeviceConnected) },
+                        isConnecting = connectingUuid == found.ip,
+                        onAdd = { viewModel.connectManualIp(found.ip, onDeviceConnected, rowKey = found.ip) },
                     )
                 }
                 item { HorizontalDivider(Modifier.padding(vertical = 4.dp)) }
@@ -199,7 +206,8 @@ fun DeviceSelectorScreen(
                 DeviceCard(
                     device = device,
                     isConnecting = connectingUuid == device.uuid,
-                    onConnect = { viewModel.connectDevice(device, onDeviceConnected) },
+                    isSelected = selectedUuid == device.uuid,
+                    onConnect = { viewModel.switchToDevice(device, onDeviceConnected) },
                     onDelete = { viewModel.removeDevice(device.uuid) },
                 )
             }
@@ -207,6 +215,7 @@ fun DeviceSelectorScreen(
             item {
                 OutlinedButton(
                     onClick = onAddNewDevice,
+                    enabled = connectingUuid == null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(R.string.add_new_device))
@@ -220,6 +229,7 @@ fun DeviceSelectorScreen(
 private fun DeviceCard(
     device: KnownDevice,
     isConnecting: Boolean,
+    isSelected: Boolean,
     onConnect: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -295,7 +305,7 @@ private fun DeviceCard(
                         onClick = onConnect,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.emberOrange),
                     ) {
-                        Text(stringResource(R.string.connect))
+                        Text(stringResource(if (isSelected) R.string.device_selected else R.string.connect))
                     }
                     IconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
@@ -391,7 +401,7 @@ private fun ManualIpDialog(
                 OutlinedTextField(
                     value = ip,
                     onValueChange = { ip = it.trim() },
-                    label = { Text("IP-Adresse") },
+                    label = { Text(stringResource(R.string.device_ip_address)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal,

@@ -1,6 +1,5 @@
 package org.battlo.freegrilly.ui
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -11,50 +10,39 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.battlo.freegrilly.data.DeviceConnector
 import org.battlo.freegrilly.data.DeviceStore
-import org.battlo.freegrilly.data.api.BaseUrlInterceptor
-import org.battlo.freegrilly.data.api.DeviceHost
+import org.battlo.freegrilly.data.GrillyRepository
+import org.battlo.freegrilly.service.MonitoringController
 import javax.inject.Inject
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val deviceStore: DeviceStore,
-    private val baseUrlInterceptor: BaseUrlInterceptor,
     private val deviceConnector: DeviceConnector,
+    private val repository: GrillyRepository,
+    private val monitoringController: MonitoringController,
+    val userMessages: UserMessages,
 ) : ViewModel() {
 
-    /**
-     * Start destination:
-     * - A selected device UUID exists → dashboard (device is known and was previously connected).
-     * - Otherwise → device_selector, which auto-starts an mDNS scan and shows any grills found
-     *   on the local network as well as all saved (but not selected) devices.
-     *   "Add new device" in the selector routes to onboarding for a factory-fresh grill.
-     *
-     * Null while DataStore loads; the splash screen stays up until it is known. Resolved once:
-     * a start destination that changes later (e.g. clearing the selected device on a device
-     * switch) would make NavHost swap its graph under the running screens.
-     */
+    // Resolve the start destination once so selection changes keep the current navigation graph.
     private val _startDestination = MutableStateFlow<String?>(null)
     val startDestination: StateFlow<String?> = _startDestination.asStateFlow()
 
     init {
         viewModelScope.launch {
-            val uuid = runCatching { deviceStore.selectedDeviceUuid.first() }.getOrNull()
-            _startDestination.value = if (uuid != null) "dashboard" else "device_selector"
+            val uuid = deviceStore.selectedDeviceUuid.first()
+            if (deviceStore.isDemoMode.first() || uuid == "demo") {
+                deviceConnector.enterDemo(persist = false)
+                _startDestination.value = "dashboard"
+            } else {
+                val device = deviceStore.knownDevices.first().firstOrNull { it.uuid == uuid }
+                _startDestination.value = if (device != null) "dashboard" else "device_selector"
+                if (device != null) deviceConnector.reconnect(device, restoreOnLaunch = true)
+            }
         }
-        viewModelScope.launch {
-            // Restore the saved IP immediately so the dashboard polling hits the right host
-            // from the very first request (before the background verify completes).
-            val uuid = deviceStore.selectedDeviceUuid.first() ?: return@launch
-            val ip = deviceStore.selectedDeviceIp.first()
-            if (ip != null && DeviceHost.isValid(ip)) baseUrlInterceptor.currentHost.value = ip
+    }
 
-            // Background: verify the saved IP, auto-correct via mDNS if stale, restore
-            // capabilities (required for SSE / §8 opt-in features to activate on relaunch).
-            val device = deviceStore.knownDevices.first().firstOrNull { it.uuid == uuid }
-                ?: return@launch
-            Log.d("MainViewModel", "Background reconnect for ${device.name} at ${device.ip}")
-            deviceConnector.connect(device)
-            // Failure is silent — the dashboard will show "Disconnected" and let the user retry.
-        }
+    override fun onCleared() {
+        // The app was closed. Only background monitoring may keep polling the grill.
+        if (!monitoringController.isRunning.value) repository.stopPolling()
     }
 }

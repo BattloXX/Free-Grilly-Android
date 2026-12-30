@@ -23,19 +23,29 @@ class MonitoringController @Inject constructor(
     val appVisible: Boolean
         get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
+    private val startGate = ServiceStartGate()
+
+    /** Called once the service is in the foreground. False means it was stopped in the meantime. */
+    @Synchronized
+    internal fun onStarted(): Boolean = startGate.onStarted()
+
     internal fun setRunning(running: Boolean) {
         _isRunning.value = running
     }
 
+    @Synchronized
     fun start() {
+        startGate.onStartRequested()
         try {
             ContextCompat.startForegroundService(context, Intent(context, GrillyForegroundService::class.java))
         } catch (e: Exception) {
+            startGate.onStartFailed()
             Log.w("MonitoringController", "Could not start monitoring", e)
         }
     }
 
+    @Synchronized
     fun stop() {
-        context.stopService(Intent(context, GrillyForegroundService::class.java))
+        if (startGate.stopNow()) context.stopService(Intent(context, GrillyForegroundService::class.java))
     }
 }

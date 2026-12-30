@@ -3,6 +3,10 @@ import okhttp3.MultipartBody
 import org.battlo.freegrilly.data.api.models.*
 import retrofit2.http.*
 
+/**
+ * Writes return no value: Grilly+ answers with the current probes or settings, older firmware with
+ * `{"success": true}` or an empty body. The HTTP status alone tells whether a write was accepted.
+ */
 interface GrillyApiService {
     @GET("/api/grill")
     suspend fun getGrillStatus(): GrillStatusResponse
@@ -11,16 +15,16 @@ interface GrillyApiService {
     suspend fun getProbes(): List<ProbeConfig>
 
     @POST("/api/probes")
-    suspend fun updateProbes(@Body probes: List<ProbeConfig>): SuccessResponse
+    suspend fun updateProbes(@Body probes: List<ProbeConfig>)
 
     @POST("/api/probes")
-    suspend fun patchGrillyPlusProbes(@Body probes: List<GrillyPlusProbePatch>): SuccessResponse
+    suspend fun patchGrillyPlusProbes(@Body probes: List<GrillyPlusProbePatch>)
 
     @GET("/api/settings")
     suspend fun getSettings(): DeviceSettings
 
     @POST("/api/settings")
-    suspend fun updateSettings(@Body settings: DeviceSettings): SuccessResponse
+    suspend fun updateSettings(@Body settings: DeviceSettings)
 
     @GET("/api/probes/history")
     suspend fun getHistory(): HistoryResponse
@@ -32,13 +36,13 @@ interface GrillyApiService {
     suspend fun getGrillyPlusHistory(@Query("probe") probeId: Int): GrillyPlusHistoryResponse
 
     @POST("/api/history/clear")
-    suspend fun clearGrillyPlusHistory(@Body body: Map<String, Int>): SuccessResponse
+    suspend fun clearGrillyPlusHistory(@Body body: Map<String, Int>)
 
     @POST("/api/alarm/mute")
-    suspend fun muteAlarm(@Body body: Map<String, String> = emptyMap()): SuccessResponse
+    suspend fun muteAlarm(@Body body: Map<String, String> = emptyMap())
 
     @POST("/api/probes/{probeId}/alarm/mute")
-    suspend fun muteProbeAlarm(@Path("probeId") probeId: Int): SuccessResponse
+    suspend fun muteProbeAlarm(@Path("probeId") probeId: Int)
 
     @GET("/api/info")
     suspend fun getInfo(): DeviceInfo
@@ -53,7 +57,7 @@ interface GrillyApiService {
      */
     @Multipart
     @PUT("/update")
-    suspend fun uploadFirmware(@Part firmware: MultipartBody.Part): SuccessResponse
+    suspend fun uploadFirmware(@Part firmware: MultipartBody.Part)
 
     @Multipart
     @POST("/api/update")
@@ -61,5 +65,5 @@ interface GrillyApiService {
         @Header("X-Grilly-Update") updateHeader: String = "1",
         @Header("Authorization") authorization: String? = null,
         @Part firmware: MultipartBody.Part,
-    ): SuccessResponse
+    )
 }

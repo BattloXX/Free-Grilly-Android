@@ -12,26 +12,17 @@ class UpdateChecker @Inject constructor(private val api: GitHubApiService) {
         const val GITHUB_REPO = "Free-Grilly-Android"
     }
 
-    /** Returns [UpdateInfo] if a newer release exists, null otherwise. */
-    suspend fun checkForUpdate(): UpdateInfo? {
-        val release = runCatching {
-            api.getLatestRelease(GITHUB_OWNER, GITHUB_REPO)
-        }.getOrNull() ?: return null
-
-        if (release.draft || release.prerelease) return null
-
-        val remoteVersion = release.tagName.trimStart('v')
-        if (!isNewer(remote = remoteVersion, local = BuildConfig.VERSION_NAME)) return null
-
-        val apkAsset = release.assets.firstOrNull {
-            it.name.endsWith(".apk", ignoreCase = true)
-        } ?: return null
-
-        return UpdateInfo(
-            version = remoteVersion,
+    suspend fun checkForUpdate(): UpdateCheckResult<UpdateInfo> = checkRelease(
+        fetchRelease = { api.getLatestRelease(GITHUB_OWNER, GITHUB_REPO) },
+        findAsset = { assets -> assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) } },
+        currentVersion = { BuildConfig.VERSION_NAME },
+        isNewer = ::isNewer,
+    ) { release, apk, remote, _ ->
+        UpdateInfo(
+            version = remote,
             releaseNotes = release.body,
-            downloadUrl = apkAsset.downloadUrl,
-            assetSizeBytes = apkAsset.size,
+            downloadUrl = apk.downloadUrl,
+            assetSizeBytes = apk.size,
             releasePageUrl = release.htmlUrl,
         )
     }

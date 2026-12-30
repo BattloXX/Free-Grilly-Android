@@ -13,6 +13,7 @@ import okhttp3.Response
 import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
+import org.battlo.freegrilly.data.GrillyRepository
 import org.battlo.freegrilly.data.api.BaseUrlInterceptor
 import org.battlo.freegrilly.data.api.models.GrillStatusResponse
 import javax.inject.Inject
@@ -45,7 +46,7 @@ class GrillEventSource @Inject constructor(
 
     /**
      * Returns a cold [Flow] of [GrillStatusResponse] pushed by the device over SSE.
-     * Cancelled when the caller's coroutine is cancelled (e.g. [GrillyRepository.stopPolling]).
+     * Cancelled when the caller's coroutine is cancelled.
      */
     fun stream(): Flow<GrillStatusResponse> = callbackFlow<GrillStatusResponse> {
         val host = baseUrlInterceptor.currentHost.value

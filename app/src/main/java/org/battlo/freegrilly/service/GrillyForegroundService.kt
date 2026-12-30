@@ -43,10 +43,16 @@ class GrillyForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            monitoringJob?.cancel()
+            alarmController.clearConnectionLost()
+            alarmController.acknowledge(null)
             stopSelf()
             return START_NOT_STICKY
         }
-        if (monitoringJob != null) return START_NOT_STICKY
+        if (monitoringJob != null) {
+            if (!monitoringController.onStarted()) stopSelf()
+            return START_NOT_STICKY
+        }
         try {
             val notification = alarmController.buildForegroundNotification()
             ServiceCompat.startForeground(
@@ -56,42 +62,61 @@ class GrillyForegroundService : Service() {
             acquireLocks()
         } catch (e: Exception) {
             Log.e("GrillyForegroundService", "Could not start foreground service", e)
+            monitoringController.onStarted()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!monitoringController.onStarted() || repository.isDemo.value) {
             stopSelf()
             return START_NOT_STICKY
         }
         monitoringController.setRunning(true)
         repository.startPolling()
         monitoringJob = serviceScope.launch {
-            var autoStop = MonitorAutoStop.State()
+            var autoStop = MonitorAutoStop.State(noProbesSince = SystemClock.elapsedRealtime())
+            val connectionAlert = MonitorConnectionAlert()
             var text = getString(R.string.foreground_notification_text)
             var lastText = text
             var lastNotificationAt = SystemClock.elapsedRealtime()
             launch {
                 repository.statusFlow.collect { state ->
                     val now = SystemClock.elapsedRealtime()
+                    val connected = when (state) {
+                        is GrillyUiState.Connected -> true
+                        GrillyUiState.Disconnected -> false
+                        is GrillyUiState.Demo -> {
+                            stopSelf()
+                            return@collect
+                        }
+                        GrillyUiState.Loading -> null
+                    }
                     val status = (state as? GrillyUiState.Connected)?.status
-                    autoStop = MonitorAutoStop.update(
-                        autoStop, now, state is GrillyUiState.Disconnected,
-                        status?.probes?.any { it.connected } == true,
-                    )
+                    val hasProbe = status?.probes?.any { it.connected } == true
+                    if (connected != null) autoStop = MonitorAutoStop.update(autoStop, now, !connected, hasProbe)
+                    if (connectionAlert.onStatus(now, connected, hasProbe) == MonitorConnectionAlert.Change.HIDE) {
+                        alarmController.clearConnectionLost()
+                    }
                     text = when (state) {
                         is GrillyUiState.Connected -> MonitorNotificationText.format(
                             state.status.probes, state.status.temperatureUnit, getString(R.string.monitor_no_probes),
                         )
                         GrillyUiState.Disconnected -> getString(R.string.monitor_disconnected)
                         GrillyUiState.Loading -> getString(R.string.foreground_notification_text)
-                        GrillyUiState.Demo -> {
-                            stopSelf()
-                            return@collect
-                        }
+                        is GrillyUiState.Demo -> return@collect
                     }
                 }
             }
             while (isActive) {
                 val now = SystemClock.elapsedRealtime()
-                if (MonitorAutoStop.shouldStop(autoStop, now)) {
+                val stopReason = MonitorAutoStop.reason(autoStop, now)
+                if (stopReason != null) {
+                    alarmController.clearConnectionLost()
+                    alarmController.showMonitoringEnded(stopReason == MonitorAutoStop.Reason.DISCONNECTED)
                     stopSelf()
                     break
+                }
+                if (connectionAlert.tick(now) == MonitorConnectionAlert.Change.SHOW) {
+                    alarmController.showConnectionLost()
                 }
                 if (text != lastText && now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {
                     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -130,7 +155,8 @@ class GrillyForegroundService : Service() {
         monitoringController.setRunning(false)
         runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
-        if (!monitoringController.appVisible) repository.stopPolling()
+        alarmController.clearConnectionLost()
+        if (monitoringJob != null) repository.onBackgroundMonitoringStopped()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

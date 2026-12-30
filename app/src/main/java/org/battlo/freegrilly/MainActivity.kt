@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity() {
                     MainScreen(
                         windowSizeClass = windowSizeClass,
                         startDestination = destination,
+                        userMessages = mainViewModel.userMessages,
                     )
                 }
             }
