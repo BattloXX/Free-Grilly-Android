@@ -30,7 +30,7 @@ internal fun TimerSection(
     var create by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TrackedTimer?>(null) }
     // Without timers only the button is needed, not a whole card.
-    if (timers.occupiedSlots == 0 && timers.running.isEmpty()) {
+    if (timers.running.isEmpty() && timers.occupiedSlots < MAX_TIMERS) {
         OutlinedButton(onClick = { create = true }, enabled = online) { Text(stringResource(R.string.timer_add)) }
     } else Card(
         Modifier.fillMaxWidth(),

@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.*
 import org.battlo.freegrilly.data.api.GrillyApiService
@@ -63,6 +64,7 @@ class FirmwareUpdateCoordinator @Inject constructor(
     private val connector: DeviceConnector,
     private val adapters: GrillyDeviceApiHolder,
     private val api: GrillyApiService,
+    private val httpClient: OkHttpClient,
     private val assets: FirmwareAssetService,
     private val checker: DeviceFirmwareChecker,
     private val passwords: OtaPasswordStore,
@@ -332,6 +334,8 @@ class FirmwareUpdateCoordinator @Inject constructor(
         var sent = 0L
         publish(offer.uuid, FirmwareUpdateState.Running(FirmwareUpdateState.Step.UPLOADING, 0))
         return try {
+            // The upload cannot be repeated, so it must not hit a pooled connection the grill already closed.
+            httpClient.connectionPool.evictAll()
             adapters.api.uploadFirmware(binary, password) { written ->
                 sent = written
                 publish(offer.uuid, FirmwareUpdateState.Running(FirmwareUpdateState.Step.UPLOADING, percent(written, size)))
