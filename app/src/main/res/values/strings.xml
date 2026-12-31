@@ -294,7 +294,9 @@
     <string name="eta_hours_minutes">%1$d Std. %2$d Min.</string>
     <string name="eta_remaining">Noch %1$s</string>
     <string name="eta_rough_remaining">Noch ungefähr %1$s</string>
-    <string name="dashboard_free_slots">Frei:</string>
+    <string name="dashboard_free_probes">Freie Sonden</string>
+    <string name="dashboard_free_probes_hint">Antippen, um Grillgut und Ziel vorab festzulegen.</string>
+    <string name="probe_not_set_up">Nicht eingerichtet</string>
     <string name="dashboard_no_probes">Schließ eine Sonde an, um ihre Temperatur hier zu sehen.</string>
     <string name="dashboard_offline">Keine Verbindung</string>
     <string name="dashboard_offline_with_age">Keine Verbindung – %1$s</string>

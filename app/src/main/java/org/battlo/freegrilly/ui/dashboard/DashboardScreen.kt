@@ -11,9 +11,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -193,25 +190,7 @@ fun DashboardScreen(
             }
             if (free.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    FlowRow(verticalArrangement = Arrangement.Center) {
-                        Text(
-                            stringResource(R.string.dashboard_free_slots),
-                            Modifier.align(Alignment.CenterVertically),
-                        )
-                        free.forEachIndexed { index, probe ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (index > 0) Text("·", Modifier.clearAndSetSemantics {})
-                                val description = stringResource(R.string.probe_slot, probe.id)
-                                TextButton(
-                                    onClick = { onProbeClick(probe.id) },
-                                    enabled = offline == null,
-                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .semantics { contentDescription = description },
-                                    contentPadding = PaddingValues(horizontal = 4.dp),
-                                ) { Text(probe.id.toString(), Modifier.clearAndSetSemantics {}) }
-                            }
-                        }
-                    }
+                    FreeProbes(free, unit, enabled = offline == null, onProbeClick)
                 }
             }
         }

@@ -294,7 +294,9 @@
     <string name="eta_hours_minutes">%1$d h %2$d min</string>
     <string name="eta_remaining">%1$s left</string>
     <string name="eta_rough_remaining">Roughly %1$s left</string>
-    <string name="dashboard_free_slots">Free:</string>
+    <string name="dashboard_free_probes">Free probes</string>
+    <string name="dashboard_free_probes_hint">Tap one to set its food and target in advance.</string>
+    <string name="probe_not_set_up">Not set up</string>
     <string name="dashboard_no_probes">Plug in a probe to see its temperature here.</string>
     <string name="dashboard_offline">No connection</string>
     <string name="dashboard_offline_with_age">No connection – %1$s</string>
