@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.battlo.freegrilly.R
 import org.battlo.freegrilly.data.device.model.Probe
+import org.battlo.freegrilly.domain.customProbeName
 import org.battlo.freegrilly.domain.AlarmMode
 import org.battlo.freegrilly.domain.ProbeStatus
 import org.battlo.freegrilly.domain.ProbeAlarm
@@ -68,7 +69,7 @@ fun ProbeDetailScreen(
 
     Column(Modifier.fillMaxSize()) {
         CompactHeader(
-            title = probe?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.probe_slot, probeId),
+            title = probe?.let(::customProbeName) ?: stringResource(R.string.probe_slot, probeId),
             onBack = onBack,
             actions = {
                 IconButton(

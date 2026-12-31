@@ -20,6 +20,7 @@ import org.battlo.freegrilly.domain.ProbeAlarm
 import org.battlo.freegrilly.domain.ProbeState
 import org.battlo.freegrilly.domain.ProbeStatus
 import org.battlo.freegrilly.domain.TempUtils
+import org.battlo.freegrilly.domain.customProbeName
 import org.battlo.freegrilly.domain.finishTime
 import org.battlo.freegrilly.domain.probeProgress
 import org.battlo.freegrilly.ui.theme.GrillyDimens
@@ -51,7 +52,7 @@ fun ProbeCard(
         ProbeStatus.OFFLINE -> colors.probeInactive
     }
 
-    val name = probe.name.ifBlank { stringResource(R.string.probe_slot, probe.id) }
+    val name = customProbeName(probe) ?: stringResource(R.string.probe_slot, probe.id)
     val temperature = probe.temperatureC?.let { TempUtils.format(it, unit, 1) }
         ?: stringResource(R.string.status_value_unknown)
     val statusLabel = probeStatusLabel(probe, status, unacknowledgedAlarm)
